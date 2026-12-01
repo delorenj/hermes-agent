@@ -160,6 +160,34 @@ def test_terminal_dispatch_heartbeat_implies_notify_and_foreground_runs_without_
     assert captured["heartbeat"] == 120 and captured["notify_on_complete"] is True
 
 
+def test_string_booleans_carry_no_foreground_intent(monkeypatch):
+    """`"notify": "false"` (a provider's string-encoded boolean) is no notification intent: the
+    foreground call runs once instead of being refused into an identical-call retry loop. A
+    string "true" still means what it says."""
+    from tools import terminal_tool as tt
+
+    captured = {}
+
+    def fake_terminal_tool(**kwargs):
+        captured.update(kwargs)
+        return json.dumps({"output": "ok", "exit_code": 0})
+
+    monkeypatch.setattr(tt, "terminal_tool", fake_terminal_tool)
+    dispatch = tt._handle_terminal
+    fg = json.loads(dispatch({"command": "pwd", "background": False, "notify": "false", "heartbeat": 0,
+                              "persist_on_release": "false", "pty": "false"}))
+    assert not fg.get("error")
+    assert captured["background"] is False and captured["notify_on_complete"] is False
+
+    captured.clear()
+    refused = json.loads(dispatch({"command": "pwd", "background": "false", "notify": "true"}))
+    assert refused.get("error") and "background" in refused["error"] and not captured
+
+    bg = json.loads(dispatch({"command": "sleep 1", "background": "true", "notify": "true"}))
+    assert not bg.get("error")
+    assert captured["background"] is True and captured["notify_on_complete"] is True
+
+
 def test_a_cut_tick_carries_its_omitted_count_as_a_field_and_the_marker_is_rendered_once():
     from tools.process_registry_notifications import (
         HEARTBEAT_OUTPUT_CHARS, format_process_notification, heartbeat_output_tail)

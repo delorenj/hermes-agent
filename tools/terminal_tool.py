@@ -1792,6 +1792,19 @@ def _handle_terminal(args, **kw):
     # shape) send `heartbeat=60` on ordinary commands — refusing it produced
     # identical-call retry loops (46 subagent sessions, 4 refusals each, 38 of
     # which never ran a single command), so it is normalized away instead.
+    # String-encoded booleans get the same treatment: some providers send
+    # `"notify": "false"`, which is truthy, so a foreground call with no
+    # notification intent was refused and the model retried it unchanged until
+    # the identical-cycle halt (green-in-between-pm POOL-116, 2026-12-01).
+    args = dict(args)
+    for key in ("background", "notify", "notify_on_complete", "pty", "persist_on_release"):
+        value = args.get(key)
+        if isinstance(value, str):
+            word = value.strip().lower()
+            if word in ("", "false", "0", "no", "none", "null", "off"):
+                args[key] = None if key == "notify" else False
+            elif word in ("true", "1", "yes", "on"):
+                args[key] = True
     notify = args.get("notify")
     notify_on_complete = args.get("notify_on_complete", False)
     watch_patterns = args.get("watch_patterns")
