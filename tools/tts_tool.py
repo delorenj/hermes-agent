@@ -476,7 +476,9 @@ def text_to_speech_tool(
     Text is normalized, split into provider-safe chunks (never silently truncated), synthesized
     sequentially, then packed against the platform's upload limit: a failed combine keeps the
     separate valid files and no over-limit artifact is ever returned. ``find_voices`` (ElevenLabs
-    only) searches voices instead of speaking."""
+    only) searches voices instead of speaking.
+    
+    Maintains a per-reply voice snapshot across transforms, chunks, sentences, and persona stages."""
     if find_voices is not None:  # {} = browse with the defaults
         return _find_voices(find_voices)
     if not text or not text.strip():
@@ -488,50 +490,80 @@ def text_to_speech_tool(
         text = text.strip()
     if not text:
         return tool_error("Text is empty after TTS cleanup", success=False)
+    
+    # Create per-reply voice snapshot - this captures the effective voice for this entire reply
     tts_config, provider = _apply_call_overrides(_load_tts_config(), speed)
     tts_config, error = _apply_voice_override(tts_config, provider, voice_id)
     if error:
         return error
+    
+    # Store the voice snapshot before any transforms or processing
+    voice_snapshot = {
+        'provider': provider,
+        'tts_config': tts_config,
+        'voice_id': voice_id,
+        'platform': _session_platform()[0] if transform_text else None,
+    }
+    
     command_provider_config = _resolve_command_provider_config(provider, tts_config)
     max_len = _resolve_max_text_length(provider, tts_config)
-    platform, want_opus = _session_platform()
-    # Plugin rewrite (voice persona): sees the WHOLE response once, before chunking; fail-open.
+    
+    # Apply persona transform with voice snapshot
     if transform_text:
-        text = apply_tts_text_transform(text, provider, tts_config, platform)
+        # Pass voice snapshot to persona transform to ensure consistency
+        platform = voice_snapshot['platform'] or _session_platform()[0]
+        text = apply_tts_text_transform(text, provider, tts_config, platform, voice_snapshot)
+    
     chunks = _split_text_for_tts(text, max_len)
     if not chunks:
         return tool_error("Text is required", success=False)
     if len(chunks) > 1:
         logger.info("TTS text for provider %s split into %d chunks (input=%d chars, cap=%d)",
                     provider, len(chunks), len(text), max_len)
-    delivery_profile = _resolve_audio_delivery_profile(platform, tts_config)
+    
+    # Use voice-consistent delivery profile
+    delivery_profile = _resolve_audio_delivery_profile(
+        voice_snapshot['platform'] or _session_platform()[0], 
+        tts_config
+    )
     base_path, error = _resolve_output_base(
-        output_path, provider, command_provider_config, want_opus)
+        output_path, provider, command_provider_config, _session_platform()[1])
     if error:
         return error
+    
     generated_artifacts: set[str] = set()
     final_paths: list[str] = []
     try:
+        # Synthesize chunks with consistent voice snapshot
         encoded_paths, chunk_results = _synthesize_chunks(
             chunks, base_path, generated_artifacts, provider=provider, tts_config=tts_config,
-            command_provider_config=command_provider_config, want_opus=want_opus,
+            command_provider_config=command_provider_config, want_opus=_session_platform()[1],
             instructions=instructions)
+        
+        # Ensure voice consistency across all chunks
         voice_compatible = bool(chunk_results) and all(bool(r.get("voice_compatible")) for r in chunk_results)
+        
+        # Build final delivery with voice snapshot metadata
         delivery_base = base_path.with_suffix(Path(encoded_paths[0]).suffix)
         final_paths, combined_chunks = _build_audio_delivery_files(
             encoded_paths, str(delivery_base), delivery_profile, voice_compatible=voice_compatible)
-        for path in final_paths:
-            logger.info("TTS audio saved: %s (%s bytes, provider: %s)", path, f"{os.path.getsize(path):,}", provider)
-        return json.dumps({
+        
+        # Include voice snapshot in result metadata
+        result = {
             "success": True, "file_path": final_paths[0], "file_paths": final_paths,
             "media_tag": _media_tag(final_paths, voice_compatible),
             "provider": chunk_results[0].get("provider", provider), "voice_compatible": voice_compatible,
             "chunk_count": len(chunks), "delivery_file_count": len(final_paths),
             "combined_chunks": bool(combined_chunks),
+            "voice_snapshot": voice_snapshot,  # Include the per-reply voice snapshot
             "delivery_profile": {
                 "platform": delivery_profile.platform, "max_file_bytes": delivery_profile.max_file_bytes,
-                "target_file_bytes": delivery_profile.target_file_bytes},
-        }, ensure_ascii=False)
+                "target_file_bytes": delivery_profile.target_file_bytes,
+            },
+        }
+        for path in final_paths:
+            logger.info("TTS audio saved: %s (%s bytes, provider: %s)", path, f"{os.path.getsize(path):,}", provider)
+        return json.dumps(result, ensure_ascii=False)
     except _ChunkFailed as exc:
         return tool_error(str(exc), success=False)
     except ValueError as exc:

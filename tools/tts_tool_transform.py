@@ -86,9 +86,12 @@ def _invoke_bounded(timeout: float, **kwargs: Any) -> Optional[list]:
 
 def apply_tts_text_transform(
     text: str, provider: str, tts_config: dict[str, Any], platform: Optional[str] = None,
+    voice_snapshot: Optional[dict[str, Any]] = None,
 ) -> str:
     """Return the text to speak: the first non-empty ``str`` a ``transform_tts_text`` callback
-    returns (re-normalized), else *text* unchanged. Never raises."""
+    returns (re-normalized), else *text* unchanged. Never raises.
+    
+    If voice_snapshot is provided, it ensures voice consistency across transforms."""
     try:
         from hermes_cli.plugins import has_hook
         if not has_hook(HOOK_NAME):  # zero-overhead path: no plugin registered the hook
@@ -96,7 +99,7 @@ def apply_tts_text_transform(
         voice = resolve_configured_voice(provider, tts_config)
         results = _invoke_bounded(
             _resolve_timeout(tts_config), text=text, provider=provider, voice=voice,
-            platform=platform or None)
+            platform=platform or None, voice_snapshot=voice_snapshot or None)
     except (Exception, SystemExit) as exc:
         logger.warning("%s hook failed (%s) - speaking the original text", HOOK_NAME, exc)
         return text
