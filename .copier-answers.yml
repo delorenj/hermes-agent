@@ -1,0 +1,6 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_src_path: /home/delorenj/.local/share/mise/installs/node/24.6.0/lib/node_modules/@delorenj/pjangler/templates/commonproject
+project_description: "Hermes Agent core (delorenj fork): gateway, CLI, tools, TTS seams; the
+  maintained source for every Hermes profile"
+project_name: Hermes Agent
+ticket_provider: plane

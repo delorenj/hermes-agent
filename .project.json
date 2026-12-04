@@ -1,0 +1,33 @@
+{
+  "project_name": "Hermes Agent",
+  "project_description": "Hermes Agent core (delorenj fork): gateway, CLI, tools, TTS seams; the maintained source for every Hermes profile",
+  "project_id": "hermes-agent",
+  "repo_path": "/home/delorenj/.hermes/hermes-agent",
+  "status": "active",
+  "source_artifacts": [],
+  "template": {
+    "commonproject": {
+      "enabled": true,
+      "primary_language": "python"
+    }
+  },
+  "created_at": "2026-12-04T19:32:44.762Z",
+  "updated_at": "2026-12-04T19:32:44.762Z",
+  "ticket_provider": {
+    "type": "plane",
+    "workspace": "33god",
+    "identifier": "HERMES",
+    "identifier_source": "provider",
+    "board_id": "b134afd4-5373-43ad-9ea5-feb0800e8af3",
+    "state": "linked",
+    "identifier_fetched_at": "2026-12-04T19:32:51.771Z",
+    "board_confirmed_at": "2026-12-04T19:32:51.771Z"
+  },
+  "agents": {},
+  "notebook": {
+    "binding": {
+      "state": "planned",
+      "notebook_name": "Hermes Agent"
+    }
+  }
+}
