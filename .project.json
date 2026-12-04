@@ -20,10 +20,16 @@
     "identifier_source": "provider",
     "board_id": "b134afd4-5373-43ad-9ea5-feb0800e8af3",
     "state": "linked",
-    "identifier_fetched_at": "2026-12-04T19:32:51.771Z",
-    "board_confirmed_at": "2026-12-04T19:32:51.771Z"
+    "identifier_fetched_at": "2026-12-04T20:45:30.822Z",
+    "board_confirmed_at": "2026-12-04T20:45:30.822Z"
   },
-  "agents": {},
+  "agents": {
+    "hermes-agent-pm": {
+      "role": "pm",
+      "role_dir": "agents/hermes/pm",
+      "provisioning_state": "provisioned"
+    }
+  },
   "notebook": {
     "binding": {
       "state": "planned",

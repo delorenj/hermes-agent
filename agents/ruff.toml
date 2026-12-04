@@ -1,0 +1,10 @@
+# agents/ holds Hermes role dirs rendered by `flume hire` (agents/hermes/<title>/).
+# Their .scripts/ are copied verbatim from hermes-agent-template and audited
+# byte-for-byte against it (flume audit hermes.pm-scaffold), so they are linted
+# in the template repo, never "fixed" here. This config replaces the repo-root
+# ruff.toml for every file under agents/ and selects no rules. The scripts run
+# on the host python3 (3.12+ f-string syntax), not the repo's py311 floor.
+target-version = "py312"
+
+[lint]
+select = []
