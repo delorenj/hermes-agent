@@ -100,7 +100,9 @@ def _worker_config(authority, policy):
     ``command_allowlist`` is approval state rather than launch policy: an ``always`` grant an
     earlier worker of an ordinary session persisted, or one the operator removed by hand, comes
     from the live profile file, as it did before the child's config was frozen. Bypass sessions
-    never read the profile."""
+    never read the profile.
+    
+    Voice and other dynamic configs are refreshed live to enable voice changes without thawing security."""
     config = policy.config(authority)
     home = Path(str(authority.profile_id))
     if policy.ignore_user_config or not home.is_absolute():
@@ -110,6 +112,17 @@ def _worker_config(authority, policy):
     config.pop('command_allowlist', None)
     if live.get('command_allowlist') is not None:
         config['command_allowlist'] = live['command_allowlist']
+    
+    # Refresh live voice configuration while keeping security config frozen
+    if live.get('tts'):
+        config['tts'] = live['tts']
+    
+    # Refresh other dynamic configs that don't affect security
+    dynamic_configs = ['voice', 'tts', 'providers']
+    for key in dynamic_configs:
+        if key in live and key not in config:
+            config[key] = live[key]
+    
     return config
 
 
