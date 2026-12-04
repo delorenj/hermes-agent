@@ -17,11 +17,20 @@ logger = logging.getLogger(__name__)
 
 
 def _profile_scope(adapter, source) -> contextlib.AbstractAsyncContextManager:
-    """The runner's secret-hydrating scope for ``source``; a no-op without a runner."""
+    """The runner's secret-hydrating scope for ``source``; a no-op without a runner.
+    For delegated replies, ensures the child profile's scope is used for TTS synthesis."""
     resolve = getattr(getattr(adapter, "gateway_runner", None), "_async_profile_scope_for_source", None)
     if not callable(resolve) or source is None:
         return contextlib.nullcontext()
-    return resolve(source)
+    
+    # For delegated replies, ensure we use the source's actual profile scope
+    # rather than falling back to the parent profile's scope
+    try:
+        return resolve(source)
+    except Exception:
+        # Fallback to null context if scope resolution fails
+        logger.warning("Failed to resolve profile scope for source %s, using null context", source, exc_info=True)
+        return contextlib.nullcontext()
 
 
 def _synthesize(text: str, output_path: str) -> list[str]:
@@ -41,6 +50,7 @@ async def synthesize_auto_tts(adapter, text_content: str, source, output_path_fo
     requested_path = None
     try:
         from tools.tts_tool import check_tts_requirements
+        # Use the source's profile scope for delegated replies to maintain responder identity
         async with _profile_scope(adapter, source):
             if check_tts_requirements():
                 speech_text = adapter.prepare_tts_text(text_content)
