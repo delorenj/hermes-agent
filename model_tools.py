@@ -41,6 +41,46 @@ def suppress_post_tool_call_hook(suppressed: bool = True):
     finally:
         _post_tool_call_hook_suppressed.reset(token)
 
+
+class _EnclosingToolCall:
+    """The tool call whose execution is running right now, and the sequence the calls dispatched
+    beneath it draw their ids from. Shared by reference with every context copied from it
+    (``propagate_context_to_thread``, a session kernel's ``CellAuthority``), so one counter serves
+    every RPC thread of the call."""
+
+    __slots__ = ("_lock", "_seq", "api_request_id", "tool_call_id")
+
+    def __init__(self, tool_call_id: str, api_request_id: str = ""):
+        self.tool_call_id = tool_call_id
+        self.api_request_id = api_request_id
+        self._seq = 0
+        self._lock = threading.Lock()
+
+    def next_id(self) -> str:
+        with self._lock:
+            self._seq += 1
+            return f"{self.tool_call_id}#nested-{self._seq}"
+
+
+_enclosing_tool_call: ContextVar[Optional["_EnclosingToolCall"]] = ContextVar("enclosing_tool_call", default=None)
+
+
+@contextmanager
+def enclosing_tool_call(tool_call_id: Optional[str], api_request_id: Optional[str] = None):
+    """Bind *tool_call_id* as the call any tool dispatched beneath it nests under (an execute_code
+    script's RPC calls, on the local session kernel and both remote routes). A call that reaches
+    :func:`handle_function_call` with no id of its own inside this block is NOT the outer call: it
+    gets ``<outer id>#nested-<n>`` and reports its own post_tool_call (DW-56). No-op without an id."""
+    if not tool_call_id:
+        yield
+        return
+    token = _enclosing_tool_call.set(_EnclosingToolCall(tool_call_id, api_request_id or ""))
+    try:
+        yield
+    finally:
+        _enclosing_tool_call.reset(token)
+
+
 # Platform-bundle names already flagged in disabled_toolsets (advisory logged once per name).
 _WARNED_DISABLED_BUNDLES: set = set()
 
@@ -871,7 +911,7 @@ def _execute_tool(function_name: str, function_args: dict[str, Any], original_ar
             return dispatch_connector_call(function_name, next_args, ids.tool_call_id, ids.turn_id, ids.task_id)
         return registry.dispatch(function_name, next_args, **dispatch_kwargs)
 
-    with _approval_observability(ids):
+    with _approval_observability(ids), enclosing_tool_call(ids.tool_call_id, ids.api_request_id):
         if skip_tool_execution_middleware:
             return _dispatch(function_args)
         from hermes_cli.middleware import run_tool_execution_middleware
@@ -920,6 +960,24 @@ def handle_function_call(
     it (single-fire contract). enabled/disabled_toolsets scope the Tool Search
     bridge catalog to this session's grant (None = unrestricted).
     """
+    if not tool_call_id and (enclosing := _enclosing_tool_call.get()) is not None:
+        # Dispatched from inside another call's execution (an execute_code script) with no id of
+        # its own: a call in its own right, not the outer one. Give it a unique id derived from the
+        # outer call and lift the executor's post-hook suppression, which only ever covered the
+        # outer call, so its pre and post hooks pair (DW-56). The outer post stays single-fired.
+        with suppress_post_tool_call_hook(False):
+            return handle_function_call(
+                function_name, function_args, task_id=task_id, tool_call_id=enclosing.next_id(),
+                session_id=session_id, turn_id=turn_id,
+                api_request_id=api_request_id or enclosing.api_request_id or None,
+                user_task=user_task, enabled_tools=enabled_tools,
+                skip_pre_tool_call_hook=skip_pre_tool_call_hook,
+                skip_tool_request_middleware=skip_tool_request_middleware,
+                skip_tool_execution_middleware=skip_tool_execution_middleware,
+                tool_request_middleware_trace=tool_request_middleware_trace,
+                enabled_toolsets=enabled_toolsets, disabled_toolsets=disabled_toolsets,
+                conversation_id=conversation_id,
+            )
     function_args = coerce_tool_args(function_name, function_args)
     if not isinstance(function_args, dict):
         function_args = {}
