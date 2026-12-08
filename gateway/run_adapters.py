@@ -138,6 +138,29 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
                     platform.value, timeout, suffix,
                 )
 
+    async def _bounded_adapter_teardown_all(self, teardowns, *, concurrency: Optional[int] = None) -> None:
+        """Tear down every ``(adapter, platform, profile | None)`` at once, at most ``concurrency`` in flight
+        (default ``_SHUTDOWN_NOTICE_CONCURRENCY``). Each call keeps ``_bounded_adapter_teardown``'s own
+        per-await bound and never raises, so the total is about the slowest adapter, not the sum, and a hung
+        one cannot delay the rest beyond its own bound."""
+        from gateway.run_shutdown import _SHUTDOWN_NOTICE_CONCURRENCY
+        teardowns = list(teardowns)
+        if not teardowns:
+            return
+        gate = asyncio.Semaphore(max(1, concurrency or _SHUTDOWN_NOTICE_CONCURRENCY))
+
+        async def _one(adapter, platform, profile):
+            async with gate:
+                await self._bounded_adapter_teardown(adapter, platform, profile=profile)
+
+        results = await asyncio.gather(*(_one(*item) for item in teardowns), return_exceptions=True)
+        for (_adapter, platform, profile), result in zip(teardowns, results):
+            if isinstance(result, BaseException):
+                logger.error(
+                    "✗ %s teardown raised%s: %s", getattr(platform, "value", platform),
+                    f" (profile: {profile})" if profile else "", result,
+                )
+
     @staticmethod
     def _env_timeout_override(name: str) -> Optional[float]:
         """Non-negative float from env var ``name``; None when unset or unparseable (warned)."""

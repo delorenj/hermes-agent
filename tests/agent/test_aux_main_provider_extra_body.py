@@ -13,7 +13,7 @@ from unittest.mock import patch
 import httpx
 import openai
 import pytest
-import yaml
+import hermes_yaml as yaml
 
 GATEWAY = "https://api.example-gateway.test/v1"
 MAIN = "gw/personal/glm-5.3"

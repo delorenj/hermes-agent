@@ -23,7 +23,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tests.hermes_cli.test_cli_new_session import _FakeAgent, _make_cli
+from tests.hermes_cli.test_cli_new_session import _FakeAgent, _make_cli, owner  # noqa: F401  (fixture)
 
 
 CONFIG_DEFAULT = "anthropic/claude-opus-4.6"
@@ -149,17 +149,17 @@ def test_wake_word_rotates_without_resetting_the_model(printed):
     cli._app = None
     cli.new_session = MagicMock()
     cli._voice_start_recording = MagicMock()
-    with patch("tools.wake_word.pause_listening", return_value=True), patch(
-        "tools.wake_word.get_last_match", return_value=None
+    with patch("speech.wake_word.listener.pause_listening", return_value=True), patch(
+        "speech.wake_word.listener.get_last_match", return_value=None
     ):
         cli._on_wake_word()
     cli.new_session.assert_called_once_with(silent=True, reset_model=False)
 
 
-def test_clear_reprints_the_reset_notice_after_wiping_the_screen(printed, tmp_path):
+def test_clear_reprints_the_reset_notice_after_wiping_the_screen(printed, owner):
     from tests.hermes_cli.test_cli_new_session import _prepare_cli_with_active_session
 
-    cli = _prepare_cli_with_active_session(tmp_path)
+    cli = _prepare_cli_with_active_session(owner)
     printed.arm()
     cli.console = MagicMock()
     cli.show_banner = MagicMock()
@@ -297,7 +297,7 @@ def test_inline_model_command_with_args_is_not_recorded_twice():
 
 import contextlib
 
-import yaml
+import hermes_yaml as yaml
 
 GATEWAY = "https://api.example-gateway.test/v1"
 NAMED_DEFAULT = "gw/personal/sol-6.1"

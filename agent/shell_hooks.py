@@ -115,7 +115,7 @@ def _resolve_session_cwd(*session_keys: str, platform: str = "") -> str:
         logger.debug("Unable to read the recorded hook session cwd", exc_info=True)
     backend = ""
     try:
-        from tools.terminal_scope import terminal_env
+        from terminal_backends.terminal_scope import terminal_env
         backend = terminal_env("TERMINAL_ENV", "local").strip().lower()
         configured = str(terminal_env("TERMINAL_CWD", "") or "").strip()
     except Exception:

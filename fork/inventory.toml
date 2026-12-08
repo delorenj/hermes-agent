@@ -272,6 +272,7 @@ note = "The boot half (gateway.profile_startup_concurrency) was retired at the v
 commits = ["a0d960ee10", "558d17c8ea", "5dfa3c4305", "dd31a1a810", "ac7e10325c"]
 paths = [
   "gateway/restart.py",
+  "gateway/run_adapters.py",
   "gateway/run_shutdown.py",
   "gateway/run_shutdown_home_notice.py",
   "tests/gateway/test_parallel_profile_startup_and_stop.py",
@@ -282,6 +283,7 @@ tests = [
   "tests/hermes_cli/test_gateway_service.py",
 ]
 probes = [
+  { file = "gateway/run_adapters.py", re = "def _bounded_adapter_teardown_all", min = 1 },
   { file = "gateway/run_shutdown.py", re = "_bounded_adapter_teardown_all", min = 1 },
   { file = "gateway/restart.py", re = "SYSTEMD_STOP_HEADROOM_S", min = 1 },
 ]

@@ -176,7 +176,7 @@ class TestTextToSpeechToolWiring:
     def test_per_sentence_callers_opt_out(self):
         import inspect
         from hermes_cli.web_routers import audio
-        from tools import tts_tool_speaker
+        from speech.synthesis import speaker as tts_tool_speaker
         assert "transform_text=False" in inspect.getsource(tts_tool_speaker._SyncSentencePipeline._synthesize_to_tmp)
         assert "transform_text=False" in inspect.getsource(audio._sync_sentence_to_pcm)
 

@@ -76,7 +76,7 @@ def _response(content):
 @pytest.fixture(autouse=True)
 def _gateway_config(tmp_path, monkeypatch):
     """``providers.automaticai`` = a named custom provider at the gateway URL."""
-    import yaml
+    import hermes_yaml as yaml
 
     home = tmp_path / ".hermes"
     home.mkdir()

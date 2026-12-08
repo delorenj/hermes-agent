@@ -35,9 +35,9 @@ def desk(tmp_path, monkeypatch):
     monkeypatch.setattr("agent.skill_utils.get_all_skills_dirs", lambda: [profile / "skills", shared])
     monkeypatch.setattr("agent.skill_utils.get_skill_search_roots", lambda: [(0, shared), (1, profile / "skills")])
     monkeypatch.setattr("agent.skill_utils.get_skill_create_dir", lambda: shared)
-    monkeypatch.setattr("tools.environments.local.served_profile_child_env",
+    monkeypatch.setattr("terminal_backends.local.served_profile_child_env",
                         lambda **kw: {"HOME": str(account), "HERMES_HOME": str(kw["target_home"])})
-    monkeypatch.setattr("tools.write_approval.evaluate_gate",
+    monkeypatch.setattr("approval.write_approval.evaluate_gate",
                         lambda *a: type("Gate", (), {"allow": True})())
     marker = profile / ".skillex-personal-source.json"
     marker.write_text(json.dumps({
