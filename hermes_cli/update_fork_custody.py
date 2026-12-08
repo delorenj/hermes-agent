@@ -104,6 +104,6 @@ def report_trailing(git_cmd, custody: ForkCustody, run: GitRun) -> Optional[int]
         print(f"  ✓ The fork is not behind {UPSTREAM_REMOTE}/{custody.branch}.")
     else:
         print(f"  ⚠ The fork trails {UPSTREAM_REMOTE}/{custody.branch} by {behind} commit(s).")
-        print("    Bring in upstream with /hermes-sync in an agent session (rebase onto upstream, "
-              "tests, publish), not with `hermes update`.")
+        print("    Upstream comes in through the weekly job (`candybar run hermes-upgrade`; by hand, "
+              "/hermes-sync in an agent session: merge a stable tag, gates, publish), not with `hermes update`.")
     return behind
