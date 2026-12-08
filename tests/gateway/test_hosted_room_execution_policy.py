@@ -195,7 +195,7 @@ def test_room_agent_uses_target_policy_toolsets_and_turn_limit(monkeypatch):
     monkeypatch.setattr("gateway.run._load_gateway_config", dict)
     monkeypatch.setattr(
         "gateway.run.GatewayRunner._load_reasoning_config",
-        staticmethod(lambda model="": {"enabled": True, "effort": "high"}),
+        staticmethod(lambda model="", source=None: {"enabled": True, "effort": "high"}),
     )
     monkeypatch.setattr(
         "gateway.run.GatewayRunner._load_fallback_model",
