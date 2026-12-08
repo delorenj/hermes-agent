@@ -70,3 +70,21 @@ def is_attended(agent: Any) -> bool:
     if finite_turn_required() is True:
         return False
     return session_source_for(platform) in ATTENDED_SOURCES
+
+
+def reasoning_source_for(agent: Any) -> str:
+    """The source label ``agent.reasoning_effort_by_source`` is keyed on for *agent*'s turns.
+
+    A delegated child is ``subagent`` whatever its copied session env says; every other agent uses the
+    session-source vocabulary above (``cli``, ``oneshot``, ``telegram``, ``bloodbank``, ``cron``, ...).
+    Empty when nothing identifies the caller (no source policy then applies)."""
+    platform = str(getattr(agent, "platform", "") or "").strip().lower()
+    if platform == "subagent":
+        return "subagent"
+    return session_source_for(platform or None) if platform else ""
+
+
+def cli_reasoning_source() -> str:
+    """The ``agent.reasoning_effort_by_source`` key of the classic CLI: ``oneshot`` for a finite
+    ``-q``/``-z`` run, else ``cli`` (or the explicit ``--source`` the launcher exported)."""
+    return session_source_for("cli")

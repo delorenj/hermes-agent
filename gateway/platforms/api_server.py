@@ -2228,7 +2228,7 @@ class APIServerAdapter(OpenAICompatRoutesMixin, BasePlatformAdapter):
         # Reasoning resolves against the model that actually runs (per-model overrides), so only
         # after the precedence chain settles; an explicit request wins.
         if request_reasoning_config is None:
-            request_reasoning_config = GatewayRunner._load_reasoning_config(model)
+            request_reasoning_config = GatewayRunner._load_reasoning_config(model, source="api_server")
         from gateway.platforms.api_server_store import adapter_persistence
         agent_kwargs = {
             "model": model, **runtime_kwargs, **_checkpoint_agent_kwargs(user_config),

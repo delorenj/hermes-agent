@@ -459,7 +459,7 @@ def _resolve_model_and_runtime() -> tuple[str, dict]:
     # Same chokepoint as every other surface: without it ``agent.reasoning_effort`` never reaches the
     # comment agent and the transport applies its default effort (a 400 on non-reasoning models).
     from hermes_constants import resolve_reasoning_config
-    runtime_kwargs["reasoning_config"] = resolve_reasoning_config(_load_gateway_config(), model)
+    runtime_kwargs["reasoning_config"] = resolve_reasoning_config(_load_gateway_config(), model, source="feishu")
     return model, runtime_kwargs
 
 

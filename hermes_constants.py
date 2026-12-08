@@ -1310,13 +1310,47 @@ def resolve_per_model_provider_routing(model: str, models: dict | None) -> dict:
     return {}
 
 
-def resolve_reasoning_config(cfg: dict | None, model: str = "") -> dict | None:
-    """Effective reasoning config for *model*: per-model override, then global ``agent.reasoning_effort``.
+def resolve_source_reasoning_effort(agent_cfg: dict | None, source: str | None) -> dict | None:
+    """``agent.reasoning_effort_by_source[<source>]`` as a reasoning config, or ``None``.
+
+    *source* is the session source label (``cli``, ``telegram``, ``oneshot``, ``cron``, ``bloodbank``,
+    ``subagent``, ...). Lookup is case-insensitive; a source with no entry, or an unparseable level,
+    yields ``None`` so the caller falls through to the per-model override and the global level (an
+    unparseable level warns once per call site, it never reaches the wire). This is how "only the chats a
+    person is waiting on run xhigh" is expressed: list the interactive sources high, leave
+    ``agent.reasoning_effort`` at the level everything else gets.
+    """
+    if not source or not isinstance(agent_cfg, dict):
+        return None
+    table = agent_cfg.get("reasoning_effort_by_source")
+    if not isinstance(table, dict) or not table:
+        return None
+    wanted = str(source).strip().lower()
+    for key, raw in table.items():
+        if str(key).strip().lower() != wanted:
+            continue
+        parsed = parse_reasoning_effort(raw)
+        if parsed is None:
+            import logging
+            logging.getLogger(__name__).warning(
+                "Unknown agent.reasoning_effort_by_source[%s] '%s', using the global level", key, raw)
+        return parsed
+    return None
+
+
+def resolve_reasoning_config(cfg: dict | None, model: str = "", source: str | None = None) -> dict | None:
+    """Effective reasoning config for *model*: per-source level (``agent.reasoning_effort_by_source``),
+    per-model override, then global ``agent.reasoning_effort``.
 
     Single chokepoint for every surface (CLI, gateway, TUI, cron, ``/model``, fallback activation).
+    *source* is the session source label of the caller; omitted = no source policy (legacy behaviour).
     """
     cfg = cfg if isinstance(cfg, dict) else {}
     agent_cfg = cfg.get("agent") if isinstance(cfg.get("agent"), dict) else {}
+
+    by_source = resolve_source_reasoning_effort(agent_cfg, source)
+    if by_source is not None:
+        return by_source
 
     if not model:
         model_cfg = cfg.get("model")

@@ -301,17 +301,18 @@ class GatewayConfigLoadersMixin:
         return self._load_ephemeral_system_prompt()
 
     @staticmethod
-    def _load_reasoning_config(model: str = "") -> dict | None:
+    def _load_reasoning_config(model: str = "", source: Optional[str] = None) -> dict | None:
         """Reasoning effort from config.yaml via :func:`hermes_constants.resolve_reasoning_config`.
 
-        Per-model override > global ``agent.reasoning_effort``; YAML False = disabled. Empty
-        ``model`` uses ``model.default``.
+        Per-source ``agent.reasoning_effort_by_source`` > per-model override > global
+        ``agent.reasoning_effort``; YAML False = disabled. Empty ``model`` uses ``model.default``.
+        ``source`` is the session source label (``telegram``, ``bloodbank``, ``cli``, ...).
 
         Closes #21256.
         """
         from gateway.run import _load_gateway_config
         from hermes_constants import resolve_reasoning_config
-        return resolve_reasoning_config(_load_gateway_config(), model)
+        return resolve_reasoning_config(_load_gateway_config(), model, source=source)
 
     @staticmethod
     def _parse_reasoning_command_args(raw_args: str) -> tuple[str, bool]:
@@ -331,7 +332,8 @@ class GatewayConfigLoadersMixin:
         self, *, source: Optional[SessionSource] = None, session_key: Optional[str] = None,
         model: str = "",
     ) -> dict | None:
-        """Session ``/reasoning --session`` > per-model ``agent.reasoning_overrides`` > global.
+        """Session ``/reasoning --session`` > per-source ``agent.reasoning_effort_by_source`` > per-model
+        ``agent.reasoning_overrides`` > global.
 
         ``model`` must be the session's *effective* model (session ``/model`` override included);
         empty uses ``model.default``.
@@ -345,7 +347,8 @@ class GatewayConfigLoadersMixin:
         if (policy := local_policy(self, source)) is not None:
             # A local session runs its frozen (or followed) level, not the profile's.
             return policy.current_reasoning_config(self, resolved_session_key)
-        return self._load_reasoning_config(model)
+        platform = getattr(getattr(source, "platform", None), "value", None) or getattr(source, "platform", None)
+        return self._load_reasoning_config(model, source=str(platform) if platform else None)
 
     def _set_session_reasoning_override(self, session_key: str, reasoning_config: Optional[dict]) -> None:
         """Set or clear the session-scoped reasoning override."""

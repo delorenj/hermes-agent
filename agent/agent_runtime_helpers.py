@@ -2007,7 +2007,9 @@ def switch_model(
     try:
         from hermes_constants import resolve_reasoning_config
         from hermes_cli.config import load_config as _sm_load_config
-        agent.reasoning_config = resolve_reasoning_config(_sm_load_config() or {}, agent.model)
+        from agent.session_source import reasoning_source_for
+        agent.reasoning_config = resolve_reasoning_config(
+            _sm_load_config() or {}, agent.model, source=reasoning_source_for(agent))
         logger.info(
             "switch_model: reasoning_config resolved for %s: %s", agent.model, agent.reasoning_config
         )

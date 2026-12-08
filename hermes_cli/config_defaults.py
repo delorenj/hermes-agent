@@ -268,6 +268,11 @@ DEFAULT_CONFIG = {
         # Model name (any reasonable spelling) -> effort level; overrides agent.reasoning_effort
         # when the current model matches. Edit in config.yaml (no CLI support: dots in keys).
         "reasoning_overrides": {},
+        # Session source (cli, telegram, oneshot, cron, bloodbank, subagent, ...) -> effort level; beats
+        # reasoning_overrides and reasoning_effort for that source. Unlisted sources use the global level.
+        # Example: {telegram: xhigh, cli: xhigh} with reasoning_effort: high = only chats a person is
+        # waiting on run xhigh. A /reasoning the user types still wins.
+        "reasoning_effort_by_source": {},
         # Stored reasoning is replayed to every provider that can read it by default. This flag
         # only adds the must-echo " " pad on reasoning-less tool-call turns, which DeepSeek,
         # Kimi/Moonshot and Xiaomi MiMo require (auto-detected by provider name/host). Set

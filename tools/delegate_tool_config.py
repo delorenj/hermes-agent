@@ -577,7 +577,7 @@ class ResolvedReasoning(NamedTuple):
 
 def _child_reasoning(parent_agent, delegation_cfg: dict, route_effort: Any) -> Any:
     """Child reasoning config: a :class:`ResolvedReasoning` route value as-is, else the route's raw effort >
-    ``delegation.reasoning_effort`` > the parent's level. Keep the raw value — a YAML ``false`` must disable
+    ``delegation.reasoning_effort`` > ``agent.reasoning_effort_by_source.subagent`` > the parent's level. Keep the raw value — a YAML ``false`` must disable
     thinking, not coerce to "" and inherit."""
     if isinstance(route_effort, ResolvedReasoning):
         return route_effort.config
@@ -592,7 +592,17 @@ def _child_reasoning(parent_agent, delegation_cfg: dict, route_effort: Any) -> A
             logger.warning("Unknown delegation.reasoning_effort '%s', inheriting parent level", delegation_effort)
         else:
             child_reasoning = parsed
-    return child_reasoning
+            return child_reasoning
+    # No delegation-level pick: the source policy ("subagent") beats inheriting the parent's level, so an
+    # xhigh interactive orchestrator does not hand every child xhigh.
+    try:
+        from hermes_cli.config import load_config
+        from hermes_constants import resolve_source_reasoning_effort
+        by_source = resolve_source_reasoning_effort((load_config() or {}).get("agent"), "subagent")
+    except Exception:
+        logger.debug("delegation: could not read agent.reasoning_effort_by_source", exc_info=True)
+        by_source = None
+    return by_source if by_source is not None else child_reasoning
 
 
 def _resolve_child_runtime(

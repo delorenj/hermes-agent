@@ -521,7 +521,7 @@ def _resolve_job_reasoning_config(job: dict, cfg: dict, model: str) -> dict | No
             job.get("id", "?"),
             pinned,
             job.get("id", "?"))
-    return resolve_reasoning_config(cfg if isinstance(cfg, dict) else {}, str(model))
+    return resolve_reasoning_config(cfg if isinstance(cfg, dict) else {}, str(model), source="cron")
 
 
 from cron.jobs import (

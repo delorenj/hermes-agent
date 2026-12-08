@@ -156,6 +156,28 @@ def is_router_timeout_shim(response: Any) -> bool:
     return not _has_positive_completion_tokens(getattr(response, "usage", None))
 
 
+def _call_effort_beats_provider_extra_body(api_kwargs: dict, reasoning_config: dict | None) -> None:
+    """The call's reasoning effort wins over a ``reasoning_effort`` the provider entry carries in ``extra_body``.
+
+    A named gateway provider (``providers.<slug>.extra_body.reasoning_effort``) puts the key in every
+    request's ``extra_body``, which the SDK merges into the JSON body AFTER the top-level fields, so it
+    overrode whatever the call resolved (``agent.reasoning_effort_by_source``, ``delegation.reasoning_effort``,
+    ``/reasoning``, ``--reasoning``): the effort a child or a cron pass asked for never reached the wire. The
+    provider key stays the DEFAULT for a call that resolved no effort (``reasoning_config`` is ``None``); a
+    call that did resolve one rewrites the key in place (same wire location the gateway reads), ``none``
+    when thinking is disabled. ``reasoning_config`` is the already wire-clamped config."""
+    extra = api_kwargs.get("extra_body")
+    if not isinstance(extra, dict) or "reasoning_effort" not in extra or not isinstance(reasoning_config, dict):
+        return
+    if reasoning_config.get("enabled") is False:
+        wire = "none"
+    else:
+        wire = requested_effort(reasoning_config)
+        if wire is None:
+            return
+    api_kwargs["extra_body"] = {**extra, "reasoning_effort": wire}
+
+
 def _reasoning_config_for_model(model: str, reasoning_config: dict | None, base_url: str | None = None) -> dict | None:
     """Clamp Hermes' extended effort set (``ultra``) to the OpenAI-compat wire vocabulary.
 
@@ -645,6 +667,7 @@ class ChatCompletionsTransport(ProviderTransport):
             api_kwargs["extra_body"] = extra_body
         if params.get("request_overrides"):
             api_kwargs.update(params["request_overrides"])
+        _call_effort_beats_provider_extra_body(api_kwargs, reasoning_config)
         return _finish_kwargs(
             api_kwargs, sanitized, params,
             supports_prompt_cache_key=bool(params.get("supports_prompt_cache_key")) or _is_openai_api_base_url(base_url),
@@ -699,6 +722,7 @@ class ChatCompletionsTransport(ProviderTransport):
                 extra_body = {k: v for k, v in extra_body.items() if k in ("thinking_config", "thinkingConfig", "max_output_tokens")}
             if extra_body:
                 api_kwargs["extra_body"] = extra_body
+        _call_effort_beats_provider_extra_body(api_kwargs, reasoning_config)
         return _finish_kwargs(
             api_kwargs, sanitized, params, supports_prompt_cache_key=bool(getattr(profile, "supports_prompt_cache_key", False)),
         )

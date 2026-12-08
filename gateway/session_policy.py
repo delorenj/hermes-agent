@@ -289,7 +289,7 @@ class LocalSessionPolicy:
         from gateway.session_authorities import active_authority
         from hermes_constants import resolve_reasoning_config
         config, model = self.effective(active_authority(runner), secrets=False)
-        return resolve_reasoning_config(config, model or '')
+        return resolve_reasoning_config(config, model or '', source=self.source)
 
     def current_service_tier(self, runner, session_key):
         """The next turn's tier: a typed session /fast, else the policy's (frozen, or the profile's when following)."""
@@ -356,7 +356,7 @@ class LocalSessionPolicy:
     @property
     def reasoning_config(self):
         from hermes_constants import resolve_reasoning_config
-        return resolve_reasoning_config(self.config(), self.model or '')
+        return resolve_reasoning_config(self.config(), self.model or '', source=self.source)
 
 
 def profile_target(config):

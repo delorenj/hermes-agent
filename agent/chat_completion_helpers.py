@@ -1965,7 +1965,9 @@ def _reresolve_fallback_reasoning_config(agent) -> None:
         # because a config load failure must not kill the swap.
         from hermes_cli.config import load_config
         from hermes_constants import resolve_reasoning_config
-        agent.reasoning_config = resolve_reasoning_config(load_config() or {}, agent.model)
+        from agent.session_source import reasoning_source_for
+        agent.reasoning_config = resolve_reasoning_config(
+            load_config() or {}, agent.model, source=reasoning_source_for(agent))
         logger.info("Fallback %s: reasoning_config resolved: %s", agent.model, agent.reasoning_config)
     except Exception as _reasoning_err:
         logger.debug("Failed to resolve reasoning_config for fallback %s; keeping current: %s", agent.model, _reasoning_err)

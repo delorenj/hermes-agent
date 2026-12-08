@@ -43,9 +43,11 @@ def _resolve_cli_reasoning(cli) -> None:
     the launch model's effort and 400s (#112921, #96012). ``agent.switch_model`` re-resolves its own
     copy for the live-agent path."""
     from cli import CLI_CONFIG
+    from agent.session_source import cli_reasoning_source
     from hermes_constants import resolve_reasoning_config
     # getattr: tests drive /new unbound on a SimpleNamespace without ``model`` (blank -> config default).
-    cli.reasoning_config = resolve_reasoning_config(CLI_CONFIG, getattr(cli, "model", None) or "")
+    cli.reasoning_config = resolve_reasoning_config(
+        CLI_CONFIG, getattr(cli, "model", None) or "", source=cli_reasoning_source())
     cli._reasoning_user_set = False
 
 

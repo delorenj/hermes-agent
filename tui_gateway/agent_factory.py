@@ -293,7 +293,7 @@ def _load_reasoning_config(model: str = "") -> dict | None:
     Closes #21256.
     """
     from hermes_constants import resolve_reasoning_config
-    return resolve_reasoning_config(_load_cfg(), model)
+    return resolve_reasoning_config(_load_cfg(), model, source="tui")
 
 
 def _load_service_tier() -> str | None:
