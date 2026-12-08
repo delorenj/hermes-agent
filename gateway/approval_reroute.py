@@ -13,13 +13,13 @@ instead and keeps the answer bound to the ORIGINAL session:
 * the card's buttons carry the origin ``session_key``, so a tap resolves the waiting turn;
 * a typed ``/approve`` / ``/deny`` in that home chat finds the rerouted prompt through
   :func:`rerouted_session_for` (``gateway/slash_commands.py``);
-* no target at all raises :class:`tools.approval_gateway_wait.ApprovalUndeliverable`, which the turn
+* no target at all raises :class:`approval.gateway_wait.ApprovalUndeliverable`, which the turn
   reports as BLOCKED with the reason, instead of waiting out a timeout nobody can stop;
 * the wait window is ``approvals.rerouted_timeout`` (declared by the notifier, see
   ``gateway/run_turn_runner_approval_transport.py``).
 
 The approval decision itself is untouched: who may answer, what an answer means and fail-closed on
-silence all stay with ``tools/approval*.py``. Only where the prompt goes, and how the answer finds its
+silence all stay with ``approval/``. Only where the prompt goes, and how the answer finds its
 way back, change here.
 """
 
@@ -149,7 +149,7 @@ def track_rerouted(target: HumanApprovalTarget, session_key: str, request_id: Op
     """Remember that *request_id* of *session_key* is shown in *target*'s chat until its wait ends."""
     if not session_key or not request_id:
         return
-    from tools.approval import observe_gateway_settle
+    from approval.gate import observe_gateway_settle
     key = (target.platform_value, str(target.chat_id))
     try:
         ref = weakref.ref(target.adapter)
@@ -167,7 +167,7 @@ def rerouted_session_for(adapter: Any, source: Any) -> Optional[str]:
     first, or ``None``. Only a still-blocking session counts."""
     if adapter is None or source is None:
         return None
-    from tools.approval import has_blocking_approval
+    from approval.gate import has_blocking_approval
     key = (_platform_label(source), str(getattr(source, "chat_id", "") or ""))
     with _lock:
         rows = list(_rerouted.get(key, ()))

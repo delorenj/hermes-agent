@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from model_tools import handle_function_call
+from tools.calls import handle_function_call
 from tools.code_execution_rpc import _default_dispatch
 from tools.code_kernel import shutdown_all_kernels
 
@@ -69,7 +69,7 @@ def _write_twice(target):
 
 
 def test_nested_calls_in_a_local_cell_get_unique_ids_and_their_own_post_hook(tmp_path, hook_calls, post_calls):
-    import model_tools
+    from tools import calls as model_tools
 
     target = tmp_path / "out.txt"
     with model_tools.suppress_post_tool_call_hook():  # what agent/tool_executor.py does for the outer call
@@ -107,7 +107,7 @@ def test_remote_rpc_dispatch_derives_ids_from_the_call_its_thread_was_started_un
     # start; the enclosing call travels with that snapshot like the approval context does.
     import threading
 
-    import model_tools
+    from tools import calls as model_tools
     from tools.thread_context import propagate_context_to_thread
 
     target = tmp_path / "note.txt"
