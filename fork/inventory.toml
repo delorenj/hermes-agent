@@ -1,0 +1,705 @@
+# Fork inventory: what delorenj/hermes-agent carries above NousResearch/hermes-agent.
+# Source of truth. Checked by scripts/fork_inventory.py (weekly upgrade gate G1, the drift report),
+# rendered into the /hermes-sync runbook with `scripts/fork_inventory.py render`. A fork-only commit
+# that lands without a row (or a `Fork-Row: <id>` trailer) fails the check. Never edit a row to make a
+# check pass: fix the behavior, or retire the row with evidence.
+
+[[row]]
+id = "F1"
+title = "Hindsight bank steering (a-line, absent since 2026-10-17)"
+kind = "behavior"
+status = "absent-historical"
+note = "Reviving it is its own task: cherry-pick from backup/main-a-line-20261017 and re-home against current upstream."
+
+[[row]]
+id = "F2"
+title = "Hindsight `shared` observation scope (upstream has it in settings.py since 3cd4d6d69a)"
+kind = "behavior"
+status = "absent-historical"
+
+[[row]]
+id = "F3"
+title = "Hindsight recall tool query cap (a-line)"
+kind = "behavior"
+status = "absent-historical"
+
+[[row]]
+id = "F4"
+title = "Hindsight retain novelty gate (a-line)"
+kind = "behavior"
+status = "absent-historical"
+
+[[row]]
+id = "F5"
+title = "Cron economics admission"
+kind = "behavior"
+status = "retained"
+commits = ["3e1eeede15"]
+paths = [
+  "cron/economics.py",
+  "cron/scheduler.py",
+  "cron/scheduler_preflight.py",
+]
+tests = [
+  "tests/cron/test_economics_admission.py",
+]
+probes = [
+  { file = "cron/economics.py", re = "^", min = 1 },
+]
+
+[[row]]
+id = "F6"
+title = "Gateway profile-local model routes + runtime-status reset (a-line)"
+kind = "behavior"
+status = "absent-historical"
+
+[[row]]
+id = "F7"
+title = ".gitignore DeLo operator block (a-line)"
+kind = "behavior"
+status = "absent-historical"
+
+[[row]]
+id = "F8"
+title = "/model survives session rotation; the switch note never lies"
+kind = "behavior"
+status = "retained"
+commits = ["db15ae1737"]
+paths = [
+  "hermes_cli/cli_chat_turn_mixin.py",
+  "hermes_cli/cli_loops_mixin.py",
+  "hermes_cli/cli_model_switch_mixin.py",
+  "hermes_cli/cli_session_mixin.py",
+  "hermes_cli/cli_tui_mixin.py",
+  "hermes_cli/cli_voice_mixin.py",
+]
+tests = [
+  "tests/hermes_cli/test_cli_model_switch_survives_session_rotation.py",
+]
+probes = [
+  { file = "hermes_cli", re = "_take_pending_model_switch_note|reset_model=False", min = 3 },
+]
+
+[[row]]
+id = "F9"
+title = "Re-assert source-resolved secrets after every .env reload"
+kind = "behavior"
+status = "retained"
+commits = ["1034bdb672"]
+paths = [
+  "hermes_cli/config.py",
+  "hermes_cli/env_loader.py",
+]
+tests = [
+  "tests/agent/test_env_loader_reload_restore.py",
+]
+probes = [
+  { file = "hermes_cli/env_loader.py", re = "_SECRET_SOURCE_RESTORE_BY_HOME|def reassert_secret_source_values", min = 1 },
+  { file = "hermes_cli/config.py", re = "reassert_secret_source_values", min = 1 },
+]
+
+[[row]]
+id = "F10"
+title = "Credential readers refuse op:// references"
+kind = "behavior"
+status = "retained"
+commits = ["a7b1f473e3"]
+paths = [
+  "agent/auxiliary_client.py",
+  "agent/credential_pool.py",
+  "agent/op_ref_guard.py",
+  "agent/secret_scope.py",
+  "hermes_cli/config.py",
+]
+tests = [
+  "tests/agent/test_op_ref_guard.py",
+  "tests/hermes_cli/test_env_loader_op_bootstrap.py",
+]
+probes = [
+  { file = "agent/op_ref_guard.py", re = "def refuse_op_ref", min = 1 },
+  { file = "agent", re = "refuse_op_ref", min = 3 },
+  { file = "hermes_cli", re = "refuse_op_ref", min = 1 },
+]
+
+[[row]]
+id = "F11"
+title = "Auto-title thread inherits contextvars (a-line)"
+kind = "behavior"
+status = "absent-historical"
+
+[[row]]
+id = "F12"
+title = "/model treats providers.<slug> and its custom:<Name> projection as one provider"
+kind = "behavior"
+status = "adopted-upstream"
+upstream_pr = "adopted upstream 2026-11 (probes pass on pristine upstream)"
+probes = [
+  { file = "hermes_cli/model_switch.py", re = "_configured_provider_identity|_configured_slug_for_runtime_route", min = 1 },
+]
+
+[[row]]
+id = "F13"
+title = "Probe stubs never enter the aux client cache"
+kind = "behavior"
+status = "adopted-upstream"
+upstream_pr = "adopted upstream 2026-11 (probes pass on pristine upstream)"
+probes = [
+  { file = "agent/auxiliary_client.py", re = "isinstance\\(client, _AuxProbeClientStub\\)", min = 1 },
+]
+
+[[row]]
+id = "F14"
+title = "Aux fallback stays on declared routes (route-limit 403/429, no-channel 503 are model-scoped)"
+kind = "behavior"
+status = "retained"
+commits = ["e4c9a52e32"]
+paths = [
+  "agent/auxiliary_client.py",
+  "agent/auxiliary_error_policy.py",
+  "agent/auxiliary_health.py",
+  "agent/backend_identity.py",
+  "agent/chat_completion_helpers.py",
+]
+tests = [
+  "tests/agent/test_aux_gateway_only_fallback.py",
+  "tests/agent/test_aux_main_provider_extra_body.py",
+  "tests/agent/test_gateway_route_limit_fallback.py",
+]
+probes = [
+  { file = "agent/auxiliary_client.py", re = "def _gateway_route_verdict|def _gateway_route_label|def _next_fallback_after_quarantine|def _failed_backend_skip|def _named_route_labels", min = 5 },
+  { file = "agent/auxiliary_error_policy.py", re = "ROUTE_SCOPE_KEY|MODEL_SCOPED_LABELS", min = 1 },
+]
+
+[[row]]
+id = "F15"
+title = "Aux requests on the main named provider carry its extra_body (a-line)"
+kind = "behavior"
+status = "absent-historical"
+
+[[row]]
+id = "F16"
+title = "/new resets a named custom provider default and says when it cannot"
+kind = "behavior"
+status = "retained"
+commits = ["db15ae1737"]
+paths = [
+  "hermes_cli/cli_chat_turn_mixin.py",
+  "hermes_cli/cli_loops_mixin.py",
+  "hermes_cli/cli_model_switch_mixin.py",
+  "hermes_cli/cli_session_mixin.py",
+  "hermes_cli/cli_tui_mixin.py",
+  "hermes_cli/cli_voice_mixin.py",
+]
+tests = [
+  "tests/hermes_cli/test_cli_model_switch_survives_session_rotation.py",
+]
+probes = [
+  { file = "hermes_cli/cli_session_mixin.py", re = "_configured_provider_maps", min = 1 },
+]
+
+[[row]]
+id = "F17"
+title = "Explicit aux task's main-model safety net reaches the main model behind a runtime custom"
+kind = "behavior"
+status = "retained"
+commits = ["e4c9a52e32"]
+paths = [
+  "agent/auxiliary_client.py",
+  "agent/auxiliary_error_policy.py",
+  "agent/auxiliary_health.py",
+  "agent/backend_identity.py",
+  "agent/chat_completion_helpers.py",
+]
+tests = [
+  "tests/agent/test_aux_gateway_only_fallback.py",
+  "tests/agent/test_aux_main_provider_extra_body.py",
+  "tests/agent/test_gateway_route_limit_fallback.py",
+]
+probes = [
+  { file = "agent/auxiliary_client.py", re = "def _configured_slug_behind_route", min = 1 },
+]
+
+[[row]]
+id = "F18"
+title = "Route-limit 403s fall back on every inference path"
+kind = "behavior"
+status = "retained"
+commits = ["e4c9a52e32"]
+paths = [
+  "agent/auxiliary_client.py",
+  "agent/auxiliary_error_policy.py",
+  "agent/auxiliary_health.py",
+  "agent/backend_identity.py",
+  "agent/chat_completion_helpers.py",
+]
+tests = [
+  "tests/agent/test_aux_gateway_only_fallback.py",
+  "tests/agent/test_aux_main_provider_extra_body.py",
+  "tests/agent/test_gateway_route_limit_fallback.py",
+]
+probes = [
+  { file = "agent/backend_identity.py", re = "route limit|model unavailable", min = 1 },
+]
+
+[[row]]
+id = "F19"
+title = "Pinned aux tasks fall through to fallback_providers; a gateway 429 quota is a route limit"
+kind = "behavior"
+status = "retained"
+commits = ["e4c9a52e32"]
+paths = [
+  "agent/auxiliary_client.py",
+  "agent/auxiliary_error_policy.py",
+  "agent/auxiliary_health.py",
+  "agent/backend_identity.py",
+  "agent/chat_completion_helpers.py",
+]
+tests = [
+  "tests/agent/test_aux_gateway_only_fallback.py",
+  "tests/agent/test_aux_main_provider_extra_body.py",
+  "tests/agent/test_gateway_route_limit_fallback.py",
+]
+probes = [
+  { file = "agent/auxiliary_client.py", re = "_QUOTA_429_MARKERS", min = 1 },
+]
+
+[[row]]
+id = "F20"
+title = "Parallel secondary-profile boot and teardown (gateway.profile_startup_concurrency)"
+kind = "behavior"
+status = "retained"
+commits = ["a0d960ee10", "558d17c8ea", "5dfa3c4305", "dd31a1a810", "ac7e10325c"]
+paths = [
+  "gateway/config.py",
+  "gateway/config_loader.py",
+  "gateway/restart.py",
+  "gateway/run_adapters.py",
+  "gateway/run_adapters_recovery.py",
+  "gateway/run_shutdown.py",
+  "gateway/run_shutdown_home_notice.py",
+  "gateway/run_startup.py",
+  "hermes_cli/config_defaults.py",
+]
+tests = [
+  "tests/gateway/test_cron_drain_floor.py",
+  "tests/gateway/test_parallel_profile_startup_and_stop.py",
+  "tests/gateway/test_shutdown_cache_cleanup.py",
+  "tests/gateway/test_shutdown_executor_quiesce.py",
+  "tests/gateway/test_tui_session_reads.py",
+  "tests/hermes_cli/test_gateway_service.py",
+]
+probes = [
+  { file = "gateway", re = "_PROFILE_CLAIM_GATE|def _settle|_release_unreached_secondary_platform", min = 3 },
+  { file = "gateway/restart.py", re = "SYSTEMD_STOP_HEADROOM_S", min = 1 },
+]
+
+[[row]]
+id = "F21"
+title = "Candybar is the single clock (scheduler=external, cron run --wait, recurring policy)"
+kind = "behavior"
+status = "retained"
+commits = ["5dd46b9fee", "34462e2505", "b4770189f5", "ae08268dcf", "303ee9766d"]
+paths = [
+  "cron/AGENTS.md",
+  "cron/economics.py",
+  "cron/job_args.py",
+  "cron/job_definition.py",
+  "cron/jobs.py",
+  "cron/monitor.py",
+  "cron/scheduler.py",
+  "cron/scheduler_bookkeeping.py",
+  "gateway/session_cron.py",
+  "hermes_cli/config_defaults.py",
+  "hermes_cli/cron.py",
+  "hermes_cli/cron_wait.py",
+  "hermes_cli/subcommands/cron.py",
+  "optional-skills/autonomous-ai-agents/dynamic-workflow/SKILL.md",
+  "optional-skills/productivity/live-dashboard/SKILL.md",
+  "optional-skills/research/blogwatcher/SKILL.md",
+  "optional-skills/research/research-paper-writing/SKILL.md",
+  "optional-skills/research/rss-feeds/SKILL.md",
+  "optional-skills/security/unbroker/SKILL.md",
+  "skills/apple/apple-reminders/SKILL.md",
+  "skills/apple/findmy/SKILL.md",
+  "skills/autonomous-ai-agents/hermes-agent/SKILL.md",
+  "skills/autonomous-ai-agents/hermes-agent/references/background-systems.md",
+  "skills/productivity/product-price-monitor/SKILL.md",
+  "skills/research/competitor-news-monitor/SKILL.md",
+  "tools/cronjob_tools.py",
+  "website/docs/user-guide/features/cron.md",
+]
+tests = [
+  "tests/cron/conftest.py",
+  "tests/cron/test_economics_admission.py",
+  "tests/cron/test_monitor_ack_terminal.py",
+  "tests/cron/test_monitor_kind.py",
+  "tests/cron/test_scheduler_external.py",
+  "tests/hermes_cli/test_cron.py",
+  "tests/hermes_cli/test_cron_run_wait.py",
+  "tests/hermes_cli/test_cron_satellite_diagnostics.py",
+  "tests/hermes_cli/test_gateway_restart_loop.py",
+  "tests/skills/test_skill_document_contracts.py",
+  "tests/tools/test_cronjob_tools.py",
+]
+probes = [
+  { file = "tools/cronjob_tools.py", re = "_candybar_policy_on", min = 1 },
+  { file = "cron/scheduler.py", re = "external", min = 1 },
+]
+
+[[row]]
+id = "F22"
+title = "transform_tts_text plugin hook"
+kind = "behavior"
+status = "retained"
+commits = ["0da0186b02", "fde4af025f", "bc5b9f40b3"]
+paths = [
+  "hermes_cli/config_defaults.py",
+  "hermes_cli/plugins.py",
+  "hermes_cli/plugins_activation.py",
+  "hermes_cli/web_routers/audio.py",
+  "plugins/platforms/discord/adapter.py",
+  "tools/tts_tool.py",
+  "tools/tts_tool_speaker.py",
+  "tools/tts_tool_transform.py",
+  "website/docs/user-guide/features/hooks.md",
+]
+tests = [
+  "tests/tools/test_tts_transform_hook.py",
+]
+probes = [
+  { file = "tools", re = "transform_tts_text", min = 2 },
+  { file = "hermes_cli/plugins.py", re = "transform_tts_text", min = 1 },
+]
+
+[[row]]
+id = "F23"
+title = "Small fixes: compression model, shell-hook cwd + final_response, full model slugs, Skillex-only skills sync"
+kind = "behavior"
+status = "retained"
+commits = ["1677bfe1e9", "2e31464af8", "870b505bd7", "30136394d7", "a0530955eb"]
+paths = [
+  "agent/agent_init.py",
+  "agent/shell_hooks.py",
+  "agent/turn_context.py",
+  "agent/turn_finalizer.py",
+  "hermes_cli/hooks.py",
+  "hermes_cli/model_switch.py",
+  "tools/skills_sync.py",
+  "website/docs/user-guide/features/hooks.md",
+  "website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/user-guide/features/hooks.md",
+]
+tests = [
+  "tests/agent/test_session_end_hook_payload.py",
+  "tests/agent/test_shell_hooks.py",
+  "tests/hermes_cli/test_startup_model_routing.py",
+  "tests/tools/test_skills_sync.py",
+]
+
+[[row]]
+id = "F24"
+title = "Identity-owned personal learned-skill Git checkpoints (SKRILL-47)"
+kind = "behavior"
+status = "retained"
+commits = ["92f778820c", "29ddc20d2e"]
+paths = [
+  "tools/skill_manager_batch.py",
+  "tools/skill_manager_guards.py",
+  "tools/skill_manager_personal.py",
+  "tools/skill_manager_tool.py",
+  "website/docs/user-guide/features/skills.md",
+]
+tests = [
+  "tests/tools/test_skill_manager_personal.py",
+]
+probes = [
+  { file = "tools/skill_manager_personal.py", re = "^", min = 1 },
+]
+
+[[row]]
+id = "F25"
+title = "Update custody: hermes update never detaches the fork onto upstream or a release"
+kind = "behavior"
+status = "retained"
+commits = ["1e1b2b0105", "d6525ab61b"]
+paths = [
+  "hermes_cli/update_cmd.py",
+  "hermes_cli/update_fork_custody.py",
+]
+tests = [
+  "tests/hermes_cli/test_update_fork_custody.py",
+]
+probes = [
+  { file = "hermes_cli/update_cmd.py", re = "_custody.detect|_is_custody_target", min = 3 },
+  { file = "hermes_cli/update_fork_custody.py", re = "^", min = 1 },
+]
+live = "cd ~/.hermes/hermes-agent && git config branch.main.remote  # delorenj"
+
+[[row]]
+id = "F26"
+title = "A2A: one listener per multiplexed gateway, profiles mounted at /p/<profile>/"
+kind = "behavior"
+status = "upstream-pr"
+upstream_pr = "NousResearch/hermes-agent#160330"
+commits = ["f421dc027a", "07e5bbfc85"]
+paths = [
+  "plugins/platforms/a2a/DESIGN.md",
+  "plugins/platforms/a2a/README.md",
+  "plugins/platforms/a2a/adapter.py",
+  "plugins/platforms/a2a/listeners.py",
+  "plugins/platforms/a2a/tools.py",
+  "website/docs/user-guide/messaging/a2a.md",
+]
+tests = [
+  "tests/plugins/test_a2a_shared_listener.py",
+]
+probes = [
+  { file = "plugins/platforms/a2a/listeners.py", re = "^", min = 1 },
+  { file = "plugins/platforms/a2a/adapter.py", re = "_shared_mount_slug|_listeners.mount", min = 1 },
+]
+live = "curl -s -H \"Authorization: Bearer $A2A_BEARER_TOKEN\" http://127.0.0.1:9900/ | jq '.profiles | length'; journalctl --user -u hermes-gateway --since boot | grep -c 'A2A: could not bind' = 0 (the root listing needs the bearer)"
+
+[[row]]
+id = "F27"
+title = "Reasoning effort by source; a call's effort beats provider extra_body"
+kind = "behavior"
+status = "retained"
+ticket = "T5"
+commits = ["d80415f6e5", "fbfacc6edd"]
+paths = [
+  "acp_adapter/session.py",
+  "agent/agent_runtime_helpers.py",
+  "agent/chat_completion_helpers.py",
+  "agent/curator.py",
+  "agent/session_source.py",
+  "agent/transports/chat_completions.py",
+  "cron/scheduler.py",
+  "gateway/platforms/api_server.py",
+  "gateway/run_config_loaders.py",
+  "gateway/session_policy.py",
+  "hermes_cli/cli_init_mixin.py",
+  "hermes_cli/cli_model_switch_mixin.py",
+  "hermes_cli/config_defaults.py",
+  "hermes_constants.py",
+  "plugins/platforms/feishu/feishu_comment.py",
+  "tools/delegate_tool_config.py",
+  "tools/delegate_tool_routes.py",
+  "tui_gateway/agent_factory.py",
+]
+tests = [
+  "tests/gateway/test_api_server.py",
+  "tests/gateway/test_api_server_reasoning_stream.py",
+  "tests/gateway/test_hosted_room_execution_policy.py",
+  "tests/gateway/test_session_api.py",
+  "tests/test_reasoning_effort_by_source.py",
+]
+probes = [
+  { file = "hermes_constants.py", re = "def resolve_source_reasoning_effort", min = 1 },
+  { file = "agent/transports/chat_completions.py", re = "_call_effort_beats_provider_extra_body", min = 3 },
+]
+
+[[row]]
+id = "F28"
+title = "Gateway secret lifecycle: reset on unserve, re-pull on profile rescan"
+kind = "behavior"
+status = "retained"
+commits = ["425ef9f7a3", "11db8190c8"]
+paths = [
+  "gateway/run_profile_reconcile.py",
+  "scripts/hook-just",
+]
+tests = [
+  "tests/gateway/test_reconcile_rehydrates_secret_sources.py",
+]
+
+[[row]]
+id = "F29"
+title = "Approval prompts from readerless chats reroute to the human home channel"
+kind = "behavior"
+status = "retained"
+note = "Upstream turned tools/approval*.py into approval/ at v1.0.0: re-home into the approval/ package."
+commits = ["7871cf3f1c"]
+paths = [
+  "gateway/approval_reroute.py",
+  "gateway/platforms/base.py",
+  "gateway/platforms/base_exec_approval.py",
+  "gateway/run_turn_runner.py",
+  "gateway/run_turn_runner_approval_settle.py",
+  "gateway/run_turn_runner_approval_transport.py",
+  "gateway/slash_commands.py",
+  "hermes_cli/config_defaults.py",
+  "plugins/platforms/a2a/adapter.py",
+  "tools/approval.py",
+  "tools/approval_context.py",
+  "tools/approval_gateway_wait.py",
+  "tools/approval_human_wait.py",
+  "tools/approval_notify_lease.py",
+  "website/docs/user-guide/security.md",
+  "locales",
+]
+tests = [
+  "tests/agent/test_authorization_gate.py",
+  "tests/gateway/test_approval_reroute.py",
+]
+probes = [
+  { file = "gateway/approval_reroute.py", re = "^", min = 1 },
+]
+
+[[row]]
+id = "F30"
+title = "ntfy env seed never replaces a profile's server with public ntfy.sh"
+kind = "behavior"
+status = "retained"
+commits = ["6b5857f772"]
+paths = [
+  "plugins/platforms/ntfy/adapter.py",
+]
+tests = [
+  "tests/gateway/test_ntfy_plugin.py",
+]
+
+[[row]]
+id = "F31"
+title = "terminal: string-encoded booleans carry no foreground notify intent"
+kind = "behavior"
+status = "retained"
+commits = ["4dad6f201b"]
+paths = [
+  "tools/terminal_tool.py",
+]
+tests = [
+  "tests/tools/test_process_heartbeat.py",
+]
+
+[[row]]
+id = "F32"
+title = "Per-reply voice identity: delegated reply keeps the responder identity in auto TTS (HERMES-1)"
+kind = "behavior"
+status = "retained"
+ticket = "HERMES-1"
+commits = ["e288ff2c9d", "342609fd71", "c8bfc2c2f8"]
+paths = [
+  "gateway/platforms/base_auto_tts.py",
+  "gateway/session_managed_worker.py",
+  "tools/tts_tool.py",
+  "tools/tts_tool_transform.py",
+]
+tests = [
+  "tests/gateway/test_hermes_1_voice_identity_fixes.py",
+]
+
+[[row]]
+id = "F33"
+title = "execute_code: a tool call made inside a script is its own call (DW-56)"
+kind = "behavior"
+status = "retained"
+ticket = "DW-56"
+note = "Upstream turned model_tools.py into tools/schemas.py + tools/calls.py at v1.0.0: re-home into tools/calls.py."
+commits = ["a4a2182820"]
+paths = [
+  "model_tools.py",
+]
+tests = [
+  "tests/tools/test_code_execution_hook_identity.py",
+]
+
+[[row]]
+id = "F34"
+title = "PM dependency generation set-aside: a generation a live process runs from is never collected"
+kind = "behavior"
+status = "retained"
+commits = ["2f813fbfcb", "edf24e628a", "01d3454a9c", "8f130e36fa", "154d9cc5ca", "444168dbda", "e34ae10cc4", "0a607426a8", "2bdb012d6f"]
+paths = [
+  "hermes_cli/runtime_state.py",
+  "hermes_cli/runtime_state_users.py",
+  "pm/install_states.py",
+  "pm/runtime.py",
+  "website/docs/developer-guide/pm-audit-status.md",
+  "website/docs/reference/package-management.md",
+]
+tests = [
+  "tests/conftest.py",
+  "tests/hermes_cli/test_runtime_state_users.py",
+  "tests/pm/test_install_states_gc.py",
+  "tests/pm/test_startup_recovery.py",
+]
+
+[[row]]
+id = "F35"
+title = "Telegram read-only retrieval failover"
+kind = "behavior"
+status = "retained"
+commits = ["247be043be"]
+paths = [
+  "plugins/platforms/telegram/telegram_network.py",
+]
+tests = [
+  "tests/gateway/test_telegram_readonly_failover.py",
+]
+
+[[row]]
+id = "F36"
+title = "Logging: no router stacking when a profile's logs/ is a symlink"
+kind = "behavior"
+status = "retained"
+commits = ["b90a8f776f"]
+paths = [
+  "hermes_logging.py",
+]
+tests = [
+  "tests/test_hermes_logging.py",
+]
+
+[[row]]
+id = "F37"
+title = "HOLOC-26 evidence docs"
+kind = "docs"
+status = "retained"
+ticket = "HOLOC-26"
+commits = ["73c2cc08b1", "918c69a4d5"]
+paths = [
+  "docs/evidence/holoc-26/failover-command-output.md",
+  "docs/evidence/holoc-26/failover-landing.md",
+  "docs/evidence/holoc-26/quality-current.md",
+  "docs/evidence/holoc-26/spec-current.md",
+]
+
+[[row]]
+id = "F38"
+title = "Fork inventory: fork/inventory.toml and its checker, the machine-checked source of truth for this table"
+kind = "overlay"
+status = "retained"
+note = "Commits map by Fork-Row trailer."
+paths = [
+  "fork",
+  "scripts/fork_inventory.py",
+]
+tests = [
+  "tests/scripts/test_fork_inventory.py",
+]
+probes = [
+  { file = "scripts/fork_inventory.py", re = "def preserve", min = 1 },
+]
+
+[[row]]
+id = "O1"
+title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
+kind = "overlay"
+status = "retained"
+commits = ["6ceb0a143a", "9769f0f8fe"]
+paths = [
+  ".project.json",
+  ".copier-answers.yml",
+  "CLAUDE.md",
+  "GEMINI.md",
+  "mise.toml",
+  ".mise",
+  "_bmad",
+  "agents/hermes/pm",
+]
+
+[[row]]
+id = "R1"
+title = "Retired: HERMES-1 scratch commits (tests moved into tests/, summary moved to DeLoDocs)"
+kind = "test-only"
+status = "retired"
+commits = ["33eadabe3b", "e51d0455d2"]
