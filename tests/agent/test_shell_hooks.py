@@ -726,7 +726,7 @@ class TestSessionCwdPayload:
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr("tools.terminal_tool.get_session_cwd", lambda _key: None)
         monkeypatch.setattr(
-            "tools.terminal_scope.terminal_env",
+            "terminal_backends.terminal_scope.terminal_env",
             lambda name, default: ("local" if name == "TERMINAL_ENV" else default),
         )
         payload = shell_hooks._payload_fields({"session_id": "s", "platform": "telegram"})
@@ -736,7 +736,7 @@ class TestSessionCwdPayload:
         monkeypatch.chdir(tmp_path)
         monkeypatch.setattr("tools.terminal_tool.get_session_cwd", lambda _key: None)
         monkeypatch.setattr(
-            "tools.terminal_scope.terminal_env",
+            "terminal_backends.terminal_scope.terminal_env",
             lambda name, default: ("local" if name == "TERMINAL_ENV" else default),
         )
         payload = shell_hooks._payload_fields({"session_id": "s", "platform": "cli"})

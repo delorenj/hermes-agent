@@ -68,7 +68,7 @@ def test_agent_source_label(monkeypatch):
 def test_delegation_child_uses_subagent_source_when_no_delegation_effort(monkeypatch):
     from types import SimpleNamespace
     import hermes_cli.config as hc
-    from tools.delegate_tool_config import _child_reasoning
+    from agent.subagents.config import _child_reasoning
 
     monkeypatch.setattr(hc, "load_config", lambda: {"agent": {"reasoning_effort_by_source": {"subagent": "medium"}}})
     parent = SimpleNamespace(reasoning_config={"enabled": True, "effort": "xhigh"})

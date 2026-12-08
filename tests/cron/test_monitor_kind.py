@@ -38,7 +38,7 @@ def hermes_env(tmp_path, monkeypatch, cron_owner):
     (home / "cron").mkdir()
 
     monkeypatch.setenv("HERMES_HOME", str(home))
-    from tools.environments import local
+    from terminal_backends import local
     monkeypatch.setattr(local, "build_subprocess_env", lambda **_kwargs: {
         "PATH": os.environ["PATH"], "HERMES_HOME": str(home),
     })

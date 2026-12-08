@@ -18,7 +18,7 @@ def _local_kernel(monkeypatch):
     monkeypatch.setenv("TERMINAL_ENV", "local")
     # The live install's checkout sits inside the real hermes home, so the runtime-venv probe
     # would read ~/.hermes/manifest.json (home_io_guard refuses it). A plain checkout has none.
-    monkeypatch.setattr("tools.environments.local_pythonpath._validated_runtime_venv", lambda env: None)
+    monkeypatch.setattr("terminal_backends.local_pythonpath._validated_runtime_venv", lambda env: None)
     shutdown_all_kernels()
     with patch("tools.code_execution_tool._load_config", return_value={"mode": "strict", "timeout": 30}):
         yield
@@ -108,7 +108,7 @@ def test_remote_rpc_dispatch_derives_ids_from_the_call_its_thread_was_started_un
     import threading
 
     from tools import calls as model_tools
-    from tools.thread_context import propagate_context_to_thread
+    from tools.context import propagate_context_to_thread
 
     target = tmp_path / "note.txt"
     target.write_text("hello\n", encoding="utf-8")

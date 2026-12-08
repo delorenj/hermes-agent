@@ -65,7 +65,7 @@ def _load_source():
 
 
 def _bridge(binding, command, name=None):
-    from tools.environments.local import served_profile_child_env
+    from terminal_backends.local import served_profile_child_env
     argv = [str(Path.home() / ".local/bin/skillex-personal-checkpoint"),
             command, "--profile", str(binding.profile)]
     if name is not None:
