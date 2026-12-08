@@ -265,32 +265,35 @@ probes = [
 
 [[row]]
 id = "F20"
-title = "Parallel secondary-profile boot and teardown (gateway.profile_startup_concurrency)"
+title = "Parallel adapter teardown and home-channel notices on shutdown; 110s systemd stop headroom"
 kind = "behavior"
 status = "retained"
+note = "The boot half (gateway.profile_startup_concurrency) was retired at the v1.0.0 merge: upstream parallelised secondary-profile connects itself (see F39)."
 commits = ["a0d960ee10", "558d17c8ea", "5dfa3c4305", "dd31a1a810", "ac7e10325c"]
 paths = [
-  "gateway/config.py",
-  "gateway/config_loader.py",
   "gateway/restart.py",
-  "gateway/run_adapters.py",
-  "gateway/run_adapters_recovery.py",
   "gateway/run_shutdown.py",
   "gateway/run_shutdown_home_notice.py",
-  "gateway/run_startup.py",
-  "hermes_cli/config_defaults.py",
+  "tests/gateway/test_parallel_profile_startup_and_stop.py",
+  "tests/hermes_cli/test_gateway_service.py",
 ]
 tests = [
-  "tests/gateway/test_cron_drain_floor.py",
   "tests/gateway/test_parallel_profile_startup_and_stop.py",
-  "tests/gateway/test_shutdown_cache_cleanup.py",
-  "tests/gateway/test_shutdown_executor_quiesce.py",
-  "tests/gateway/test_tui_session_reads.py",
   "tests/hermes_cli/test_gateway_service.py",
 ]
 probes = [
-  { file = "gateway", re = "_PROFILE_CLAIM_GATE|def _settle|_release_unreached_secondary_platform", min = 3 },
+  { file = "gateway/run_shutdown.py", re = "_bounded_adapter_teardown_all", min = 1 },
   { file = "gateway/restart.py", re = "SYSTEMD_STOP_HEADROOM_S", min = 1 },
+]
+
+[[row]]
+id = "F39"
+title = "Parallel secondary-profile boot (formerly F20 boot half)"
+kind = "behavior"
+status = "adopted-upstream"
+upstream_pr = "upstream f7e13f152 (v1.0.0): _start_secondary_profiles_parallel / _SecondaryConnectBatch"
+probes = [
+  { file = "gateway/run_adapters.py", re = "_start_secondary_profiles_parallel", min = 1 },
 ]
 
 [[row]]
@@ -516,7 +519,7 @@ id = "F29"
 title = "Approval prompts from readerless chats reroute to the human home channel"
 kind = "behavior"
 status = "retained"
-note = "Upstream turned tools/approval*.py into approval/ at v1.0.0: re-home into the approval/ package."
+note = "Re-homed into the approval/ package at the v1.0.0 merge (tools/approval*.py are generated shims)."
 commits = ["7871cf3f1c"]
 paths = [
   "gateway/approval_reroute.py",
@@ -528,11 +531,11 @@ paths = [
   "gateway/slash_commands.py",
   "hermes_cli/config_defaults.py",
   "plugins/platforms/a2a/adapter.py",
-  "tools/approval.py",
-  "tools/approval_context.py",
-  "tools/approval_gateway_wait.py",
-  "tools/approval_human_wait.py",
-  "tools/approval_notify_lease.py",
+  "approval/gate.py",
+  "approval/context.py",
+  "approval/gateway_wait.py",
+  "approval/human_wait.py",
+  "approval/notify_lease.py",
   "website/docs/user-guide/security.md",
   "locales",
 ]
@@ -593,13 +596,16 @@ title = "execute_code: a tool call made inside a script is its own call (DW-56)"
 kind = "behavior"
 status = "retained"
 ticket = "DW-56"
-note = "Upstream turned model_tools.py into tools/schemas.py + tools/calls.py at v1.0.0: re-home into tools/calls.py."
+note = "Re-homed into tools/calls.py at the v1.0.0 merge (model_tools.py is a generated shim)."
 commits = ["a4a2182820"]
 paths = [
-  "model_tools.py",
+  "tools/calls.py",
 ]
 tests = [
   "tests/tools/test_code_execution_hook_identity.py",
+]
+probes = [
+  { file = "tools/calls.py", re = "def enclosing_tool_call|_enclosing_tool_call", min = 3 },
 ]
 
 [[row]]
