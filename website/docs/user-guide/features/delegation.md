@@ -383,7 +383,9 @@ Credentials resolve exactly like a `delegation.provider` pin (full runtime-provi
 
 ## Inherited Tool Access
 
-`delegate_task` does not accept a model-facing `toolsets` parameter. Each subagent inherits the parent's enabled toolsets so the model cannot grant a child capabilities that the parent does not have. Configure the parent's tools before starting the conversation if delegated work needs additional capabilities.
+`delegate_task` does not accept a model-facing `toolsets` parameter. Subagents inherit the parent's non-MCP toolsets, but **not MCP servers by default**. Internal callers of the lifecycle API may explicitly select a parent's MCP server by its `mcp-<server>` toolset or registered server alias; only selected servers are passed to that worker. This rule also applies at each nested delegation.
+
+To restore the legacy behavior of inheriting all parent MCP servers, set `delegation.inherit_mcp_toolsets: true` in `config.yaml`. Existing explicit `true` settings remain effective after upgrading; set them to `false` (or remove them) for lean workers. When an internal caller explicitly selects MCP servers, that selection remains an allowlist even with legacy inheritance enabled. The parent session's own MCP access is unchanged.
 
 Certain tools are blocked for subagents even when the parent has them:
 - `delegate_task` — blocked for leaf subagents (the default). Retained for `role="orchestrator"` children, bounded by `max_spawn_depth` — see [Depth Limit and Nested Orchestration](#depth-limit-and-nested-orchestration) below.

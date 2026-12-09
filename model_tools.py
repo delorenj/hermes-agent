@@ -342,6 +342,8 @@ def _apply_toolset_selection(tools: set, names: list[str], quiet_mode: bool, *, 
     from toolsets import bundle_non_core_tools, get_toolset
     verb, icon = ("Disabled", "🚫") if disable else ("Enabled", "✅")
     for name in names:
+        if name in {"no_mcp", "_delegation_mcp_allowlist"}:
+            continue
         if validate_toolset(name):
             label = f"{verb} toolset"
             if disable and (name.startswith("hermes-") or (get_toolset(name) or {}).get("posture")):
@@ -381,6 +383,14 @@ def _select_tool_names(enabled_toolsets: Optional[list[str]], disabled_toolsets:
                 and _is_dispatcher_owned_worker() and "kanban" not in enabled):
             enabled.append("kanban")
         _apply_toolset_selection(tools, enabled, quiet_mode, disable=False)
+        if "_delegation_mcp_allowlist" in enabled:
+            # A worker's explicit canonical MCP names are its allowlist. Subtract
+            # registry MCP tools introduced indirectly by composites or aliases.
+            from tools.registry import registry
+            selected = {name for name in enabled if name.startswith("mcp-")}
+            for name in registry.get_registered_toolset_names():
+                if name.startswith("mcp-") and name not in selected:
+                    tools.difference_update(registry.get_tool_names_for_toolset(name))
     else:
         from toolsets import TOOLSET_SESSION_PLATFORMS, get_all_toolsets
         for ts_name in get_all_toolsets():

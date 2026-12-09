@@ -1183,7 +1183,7 @@ class TestChildCredentialPoolResolution(unittest.TestCase):
             )
 
         self.assertEqual(
-            MockAgent.call_args[1]["enabled_toolsets"],
+            [name for name in MockAgent.call_args[1]["enabled_toolsets"] if name not in {"no_mcp", "_delegation_mcp_allowlist"}],
             ["web", "browser"],
         )
 

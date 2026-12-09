@@ -28,6 +28,8 @@ def _is_mcp_toolset_name(name: str) -> bool:
         return False
     if str(name).startswith("mcp-"):
         return True
+    if name in TOOLSETS:
+        return False
     try:
         from tools.registry import registry
         target = registry.get_toolset_alias_target(str(name))
@@ -95,19 +97,34 @@ def _resolve_child_toolsets(
     else:
         parent_toolsets = set(DEFAULT_TOOLSETS)
 
+    from tools.registry import registry
+
+    def canonical(name):
+        return (registry.get_toolset_alias_target(name) or name) if _is_mcp_toolset_name(name) else name
+
     if toolsets:
         expanded_parent = _expand_parent_toolsets(parent_toolsets)
-        child_toolsets = [t for t in toolsets if t in expanded_parent]
-        if _get_inherit_mcp_toolsets():
-            # Append any parent MCP toolsets missing from the narrowed child.
+        parent_canonical = {canonical(name) for name in expanded_parent}
+        child_toolsets = [t for t in toolsets if canonical(t) in parent_canonical]
+        # Legacy opt-in inherits MCP only when no server was explicitly selected.
+        if _get_inherit_mcp_toolsets() and not any(_is_mcp_toolset_name(t) for t in toolsets):
             child_toolsets += [
                 name for name in sorted(parent_toolsets) if _is_mcp_toolset_name(name) and name not in child_toolsets
             ]
     elif parent_agent and parent_enabled is not None:
-        child_toolsets = parent_enabled
+        child_toolsets = list(parent_enabled)
     else:
         child_toolsets = sorted(parent_toolsets) or DEFAULT_TOOLSETS
+    if not toolsets and not _get_inherit_mcp_toolsets():
+        child_toolsets = [name for name in child_toolsets if not _is_mcp_toolset_name(name) or name in TOOLSETS]
+    # The sentinel also constrains MCP tools introduced by composites or later discovery.
+    # Explicit MCP picks use canonical names so an alias collision cannot grant one by accident.
+    if toolsets:
+        child_toolsets = [canonical(t) if _is_mcp_toolset_name(t) else t for t in child_toolsets]
+    elif _get_inherit_mcp_toolsets():
+        child_toolsets = [canonical(t) for t in child_toolsets]
     child_toolsets = _strip_blocked_tools(child_toolsets)
+    child_toolsets += ["no_mcp", "_delegation_mcp_allowlist"]
 
     raw_parent_disabled = getattr(parent_agent, "disabled_toolsets", None)
     inherited_disabled = (

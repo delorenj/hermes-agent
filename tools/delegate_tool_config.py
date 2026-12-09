@@ -220,7 +220,7 @@ def _get_orchestrator_enabled() -> bool:
 
 def _get_inherit_mcp_toolsets() -> bool:
     """Whether narrowed child toolsets should keep the parent's MCP toolsets."""
-    return is_truthy_value(_load_config().get("inherit_mcp_toolsets"), default=True)
+    return is_truthy_value(_load_config().get("inherit_mcp_toolsets"), default=False)
 
 def _normalized_runtime_url(value: Any) -> str:
     return str(value or "").strip().rstrip("/")
