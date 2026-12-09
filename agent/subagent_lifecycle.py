@@ -466,5 +466,12 @@ class SubagentLifecycleService:
         if unknown:
             raise SubagentLifecycleError(f"Unknown toolsets: {', '.join(sorted(unknown))}.")
         enabled = getattr(parent, "enabled_toolsets", None)
-        if enabled is not None and not set(request.allowed_toolsets).issubset(set(enabled)):
-            raise SubagentLifecycleError("Requested toolsets would broaden parent permissions.")
+        if enabled is not None:
+            from toolsets import TOOLSETS
+            from tools.delegate_tool_toolsets import _canonical_mcp, _expand_parent_toolsets, _parent_mcp_toolsets
+            expanded = _expand_parent_toolsets(set(enabled))
+            mcp = _parent_mcp_toolsets(parent)
+            for name in request.allowed_toolsets:
+                target = _canonical_mcp(name) if name not in TOOLSETS else None
+                if (target not in mcp if target else name not in expanded):
+                    raise SubagentLifecycleError("Requested toolsets would broaden parent permissions.")
