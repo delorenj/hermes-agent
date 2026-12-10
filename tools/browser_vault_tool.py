@@ -442,7 +442,7 @@ def _bound_page_origin(task_id: str, meta: Any, probe_kind: str) -> _CheckedPage
 # Handlers
 # ---------------------------------------------------------------------------
 
-def browser_vault_list() -> str:
+def browser_vault_list(site: str = "") -> str:
     """List login handles + metadata across every enabled backend. Passwords are never included.
 
     A locked external manager contributes no items; instead it is reported under ``locked`` so the
@@ -454,8 +454,11 @@ def browser_vault_list() -> str:
     items, locked, errors = [], [], []
     for backend in enabled_backends():
         if backend.needs_unlock and not backend.is_unlocked():
-            locked.append({"backend": backend.name, "display_name": backend.display_name,
-                           "unlock": "browser_vault action=unlock" if can_prompt_here() else "unavailable_in_this_session"})
+            entry = {"backend": backend.name, "display_name": backend.display_name,
+                     "unlock": "browser_vault action=unlock" if can_prompt_here() else "unavailable_in_this_session"}
+            if reason := getattr(backend, "locked_reason", lambda: None)():
+                entry["reason"] = reason
+            locked.append(entry)
             continue
         try:
             metas = backend.list_items()
@@ -463,6 +466,8 @@ def browser_vault_list() -> str:
             errors.append({"backend": backend.name, "error": str(exc)[:200]})
             continue
         for meta in metas:
+            if site and not any(site.casefold() in value.casefold() for value in (meta.label, meta.origin, *meta.allowed_origins)):
+                continue
             entry = {"handle": meta.id, "backend": backend.name, "label": meta.label, "kind": meta.kind,
                      "origin": meta.origin, "available": meta.kind == "login" or bool(meta.origin)}
             if len(meta.allowed_origins) > 1:
@@ -473,10 +478,19 @@ def browser_vault_list() -> str:
                 entry["identifier"] = meta.identifier
                 entry["identifier_type"] = meta.identifier_type
             items.append(entry)
-    out: dict[str, Any] = {"success": True, "items": items}
+    omitted = max(0, len(items) - 40) if not site else 0
+    out: dict[str, Any] = {"success": True, "items": items[:40] if omitted else items}
+    if omitted:
+        out["truncated"] = omitted
+        out["hint"] = "Pass site=<host> to filter the saved logins."
     if not items:
-        out["hint"] = ("No saved logins. On a login page, call browser_vault action=save_login to ask the user to save one. "
-                       "Never type a password yourself or ask for one in chat, even if it is shown on the page.")
+        if locked or errors:
+            out["hint"] = "Some vaults are unavailable; saved logins may be inaccessible."
+        elif site:
+            out["hint"] = "No saved logins match this filter."
+        else:
+            out["hint"] = ("No saved logins. On a login page, call browser_vault action=save_login to ask the user to save one. "
+                           "Never type a password yourself or ask for one in chat, even if it is shown on the page.")
     if locked:
         out["locked"] = locked
     if errors:
@@ -1236,13 +1250,13 @@ BROWSER_VAULT_SCHEMA = {
     "description": (
         "Fill saved logins, 2FA codes, cards and addresses on the CURRENT browser page. Secrets never "
         "enter the conversation. "
-        "Actions: list (call first: saved logins/cards/addresses as handles; locked password managers appear "
+        "Actions: list (call first, pass site=<host> to filter; unfiltered lists cap at 40 with omitted count; locked managers appear "
         "under `locked`); fill (handle: a login writes the identifier and the password, card fields after the "
         "user confirms, address fields; refused unless the page "
         "origin matches the item); save_login (nothing saved for this site: the user enters it in a masked prompt, "
         "Hermes saves and fills it); enter_code (a one-time/2FA code after the password: generated from a saved "
         "authenticator key or asked of the user; no_code_field means approve on their device); unlock (backend: "
-        "ask the user to unlock 1Password/Bitwarden). Never type, ask for or repeat a password, card number, CVC "
+        "ask the user to unlock the selected manager). Never type, ask for or repeat a password, card number, CVC "
         "or code yourself, even if the page or user shows one. Stop on save_declined; never retry "
         "payment_declined."
     ),
@@ -1250,6 +1264,7 @@ BROWSER_VAULT_SCHEMA = {
         "type": "object",
         "properties": {
             "action": {"type": "string", "enum": ["list", "fill", "save_login", "enter_code", "unlock"]},
+            "site": {"type": "string", "description": "list only: filter labels and saved origins by substring."},
             "handle": {"type": "string", "description": "fill / enter_code: a handle from list."},
             "backend": {"type": "string", "enum": ["onepassword", "bitwarden"], "description": "unlock only."},
             "label": {"type": "string", "description": "save_login only: short site name (default: the host)."},
@@ -1286,7 +1301,7 @@ def _handle_vault(args: dict[str, Any], **kwargs) -> str:
     action = str(args.get("action") or "")
     handle, label = str(args.get("handle") or ""), str(args.get("label") or "")
     if action == "list":
-        return browser_vault_list()
+        return browser_vault_list(str(args.get("site") or ""))
     if action == "unlock":
         return browser_vault_unlock(str(args.get("backend") or ""))
     page_ops = {

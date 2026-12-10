@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import logging
+import stat
+import threading
 import os
 import shutil
 import subprocess
@@ -25,6 +27,7 @@ from agent.vault_store import VaultItemMeta, normalize_origin
 logger = logging.getLogger(__name__)
 
 _TIMEOUT = 30.0
+_BW_LOCK = threading.RLock()
 _ENV_KEEP = ("PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SystemRoot",
              "TMPDIR", "TMP", "TEMP", "XDG_CONFIG_HOME", "BITWARDENCLI_APPDATA_DIR")
 
@@ -55,16 +58,41 @@ class BitwardenLoginBackend(LoginBackend):
             env["BW_SESSION"] = session_token
         return env
 
+    def _session(self) -> tuple[Optional[str], bool]:
+        # A deliberate interactive unlock takes precedence over the bridge file.
+        token = _unlock.get_session_token(self.name)
+        if token:
+            return token, False
+        path = str(self.cfg.get("session_file") or "")
+        if not path:
+            return None, False
+        try:
+            with Path(path).expanduser().open("r") as f:
+                info = os.fstat(f.fileno())
+                if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+                    return None, True
+                return f.read().strip() or None, True
+        except (OSError, UnicodeError):
+            return None, True
+
     def is_unlocked(self) -> bool:
-        return _unlock.is_unlocked(self.name)
+        return bool(self._session()[0])
+
+    def locked_reason(self) -> Optional[str]:
+        path = str(self.cfg.get("session_file") or "")
+        if not path or self.is_unlocked():
+            return None
+        return (f"Bitwarden session file {path} is missing, empty, not owned by this user or not mode 0600; "
+                "run `bw-bridge unlock` in a real terminal")
 
     def unlock(self, master_password: str) -> None:
         # bw refuses a piped password ("Master password is required"); its non-interactive contract is
         # --passwordenv: the variable exists only in the child's environment, never in argv or ours.
         generation = _unlock.begin_unlock(self.name)
-        proc = run_with_secret_env([str(self._bw()), "unlock", "--raw", "--nointeraction", "--passwordenv", "HERMES_BW_MASTER"],
-                                   env=self._env(None), secret_env="HERMES_BW_MASTER", secret=master_password,
-                                   timeout=_TIMEOUT, label="bw")
+        with _BW_LOCK:
+            proc = run_with_secret_env([str(self._bw()), "unlock", "--raw", "--nointeraction", "--passwordenv", "HERMES_BW_MASTER"],
+                                       env=self._env(None), secret_env="HERMES_BW_MASTER", secret=master_password,
+                                       timeout=_TIMEOUT, label="bw")
         token = (proc.stdout or "").strip()
         if proc.returncode != 0 or not token:
             err = scrub_ansi(proc.stderr or "").strip()[:200]
@@ -75,14 +103,17 @@ class BitwardenLoginBackend(LoginBackend):
             raise RuntimeError("Bitwarden was locked while unlocking; try again")
 
     def _run(self, *args: str) -> str:
-        token = _unlock.get_session_token(self.name)
+        token, ambient = self._session()
         if not token:
             raise UnlockRequired(self)
-        proc = run_cli([str(self._bw()), *args, "--nointeraction"], env=self._env(token), timeout=_TIMEOUT,
-                       label="bw", timeout_message="bw timed out", stdin=subprocess.DEVNULL)
+        with _BW_LOCK:
+            proc = run_cli([str(self._bw()), *args, "--nointeraction"], env=self._env(token), timeout=_TIMEOUT,
+                           label="bw", timeout_message="bw timed out", stdin=subprocess.DEVNULL)
         if proc.returncode != 0:
             err = scrub_ansi(proc.stderr or "")
             if "locked" in err.lower() or "session" in err.lower():
+                if ambient:
+                    raise RuntimeError(f"Bitwarden session in {self.cfg['session_file']} is no longer valid; run `bw-bridge unlock` in a terminal")
                 _unlock.lock(self.name)
                 raise UnlockRequired(self)
             raise RuntimeError(f"bw failed: {err[:200]}")
@@ -91,6 +122,9 @@ class BitwardenLoginBackend(LoginBackend):
     def list_items(self) -> list[VaultItemMeta]:
         if not self.is_unlocked():
             return []
+        return self._list_uncached()
+
+    def _list_uncached(self) -> list[VaultItemMeta]:
         raw = json.loads(self._run("list", "items") or "[]")
         out: list[VaultItemMeta] = []
         for item in raw if isinstance(raw, list) else []:

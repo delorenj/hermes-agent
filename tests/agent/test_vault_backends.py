@@ -186,7 +186,8 @@ def test_bitwarden_multi_uri_item_binds_every_saved_web_origin():
             {"uri": "https://never.amazon.co.uk", "match": 5},
         ]},
     }])
-    with patch.object(BitwardenLoginBackend, "is_unlocked", return_value=True), \
+    with patch.object(backend, "_session", return_value=("test-session", False)), \
+         patch.object(backend, "_bw", return_value="fake-bw"), \
          patch.object(backend, "_run", return_value=items_json):
         metas = backend.list_items()
     assert len(metas) == 1
@@ -222,6 +223,38 @@ def test_onepassword_multi_url_item_binds_every_saved_web_origin():
     # helpers: dedupe keeps first occurrence; app-only items keep their single origin
     assert _all_origins(["https://a.com/x", "https://a.com/y"]) == ["https://a.com"]
     assert _web_origins(["androidapp://com.x"]) == ("androidapp://com.x",)
+
+
+def test_ambient_bw_file_and_fresh_metadata(fake_bw):
+    exe, log = fake_bw
+    session = exe.parent / "session"
+    backend = BitwardenLoginBackend({"binary_path": str(exe), "session_file": str(session)})
+    assert not backend.is_unlocked()
+    session.write_text("")
+    session.chmod(0o600)
+    assert not backend.is_unlocked()
+    session.write_text("SESSION-TOKEN-123")
+    session.chmod(0o644)
+    assert not backend.is_unlocked()
+    session.chmod(0o600)
+    assert backend.is_unlocked()
+    assert backend.list_items()[0].id == "bw:abc"
+    assert backend.list_items()[0].id == "bw:abc"
+    assert len(log.read_text().splitlines()) == 2
+    session.write_text("invalid")
+    with pytest.raises(RuntimeError, match="bw-bridge unlock"):
+        backend.list_items()
+
+
+def test_ambient_op_errors_do_not_prompt(monkeypatch):
+    from types import SimpleNamespace
+    from agent.vault_backends.onepassword import OnePasswordLoginBackend
+    backend = OnePasswordLoginBackend({"ambient_auth": True, "display_name": "DeLoSecrets"})
+    assert backend.is_unlocked() and backend.display_name == "DeLoSecrets"
+    monkeypatch.setattr(backend, "_op", lambda: "op")
+    monkeypatch.setattr("agent.vault_backends.onepassword.run_cli", lambda *a, **kw: SimpleNamespace(returncode=1, stderr="not signed in"))
+    with pytest.raises(RuntimeError, match="not signed in"):
+        backend.list_items()
 
 
 def test_onepassword_backend_env_forwards_config_directory(monkeypatch):
@@ -290,3 +323,81 @@ def test_onepassword_service_account_refusals_name_the_real_cause(fake_op_servic
     assert all(json.loads(a)[:2] != ["item", "get"] for a in log.read_text(encoding="utf-8-sig").splitlines())
     with pytest.raises(RuntimeError, match="DecodeSACredentials"):
         new_backend().resolve_password("op:item-c")
+
+
+def test_headless_list_and_fill_resolve_through_an_ambient_session_file(fake_bw, monkeypatch):
+    """The fleet incident (2026-12-10): a gateway session cannot prompt, so an external manager was
+    locked forever. A bw-bridge session file makes it usable headless, through the real handlers."""
+    exe, log = fake_bw
+    from tools.browser_vault_tool import browser_vault_list
+
+    session = exe.parent / "session"
+    backend = BitwardenLoginBackend({"enabled": True, "binary_path": str(exe), "session_file": str(session)})
+    monkeypatch.setenv("HERMES_CRON_SESSION", "1")  # headless
+    with patch("agent.vault_backends.base.enabled_backends", return_value=[backend]), \
+         patch("agent.vault_backends.enabled_backends", return_value=[backend]):
+        locked = json.loads(browser_vault_list())
+        assert locked["items"] == []
+        assert locked["locked"][0]["unlock"] == "unavailable_in_this_session"
+        assert "bw-bridge unlock" in locked["locked"][0]["reason"]
+
+        session.write_text("SESSION-TOKEN-123\n")
+        session.chmod(0o600)
+        listed = json.loads(browser_vault_list())
+        assert "locked" not in listed
+        assert [i["handle"] for i in listed["items"]] == ["bw:abc"]
+        assert json.loads(browser_vault_list(site="EXAMPLE.com"))["items"][0]["handle"] == "bw:abc"
+        assert json.loads(browser_vault_list(site="nowhere"))["items"] == []
+        assert backend.resolve_password("bw:abc") == "plain sentence nobody would flag 7"
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    assert all(r["BW_SESSION"] == "SESSION-TOKEN-123" for r in rows)
+    assert all("SESSION-TOKEN-123" not in " ".join(r["argv"]) for r in rows)
+    assert "BW_SESSION" not in os.environ
+    assert not unlock_mod.is_unlocked("bitwarden"), "an ambient session is never cached in process memory"
+
+
+def test_unfiltered_list_caps_at_40_and_says_how_many_were_omitted(monkeypatch):
+    from agent.vault_store import VaultItemMeta
+    from tools.browser_vault_tool import browser_vault_list
+
+    class Many:
+        name, display_name, needs_unlock = "onepassword", "DeLoSecrets", True
+        def is_unlocked(self): return True
+        def list_items(self):
+            return [VaultItemMeta(id=f"op:{n}", kind="login", label=f"Site {n}", origin=f"https://s{n}.example",
+                                  created_at="", allowed_origins=(f"https://s{n}.example",)) for n in range(55)]
+
+    with patch("agent.vault_backends.enabled_backends", return_value=[Many()]):
+        out = json.loads(browser_vault_list())
+        assert len(out["items"]) == 40 and out["truncated"] == 15 and "site=" in out["hint"]
+        narrowed = json.loads(browser_vault_list(site="s54.example"))
+        assert [i["handle"] for i in narrowed["items"]] == ["op:54"] and "truncated" not in narrowed
+
+
+def test_ambient_op_lists_and_resolves_headless_with_no_token(tmp_path, monkeypatch):
+    """op-router authenticates itself: no service-account token, no session, no prompt."""
+    from agent.vault_backends.onepassword import OnePasswordLoginBackend
+    from tools.browser_vault_tool import browser_vault_list
+
+    op = tmp_path / "op"
+    op.write_text(r'''#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]
+assert not any(k.startswith(("OP_SESSION", "OP_SERVICE_ACCOUNT_TOKEN")) for k in os.environ), "ambient op got a token"
+if a[:2] == ["item", "list"]:
+    print(json.dumps([{"id": "ksj", "title": "AutomaticAI-Portal-Admin", "vault": {"id": "v1"},
+                       "additional_information": "jarad@example.com", "urls": [{"href": "https://automaticai.io"}]}])); sys.exit(0)
+if a[:2] == ["item", "get"] and "--reveal" in a:
+    assert a[2:5] == ["ksj", "--vault", "v1"], a
+    print("pw-value"); sys.exit(0)
+sys.exit(2)
+''', encoding="utf-8")
+    op.chmod(0o700)
+    monkeypatch.setenv("HERMES_CRON_SESSION", "1")
+    monkeypatch.delenv("OP_SERVICE_ACCOUNT_TOKEN", raising=False)
+    backend = OnePasswordLoginBackend({"enabled": True, "binary_path": str(op), "ambient_auth": True,
+                                       "display_name": "DeLoSecrets"})
+    with patch("agent.vault_backends.enabled_backends", return_value=[backend]):
+        out = json.loads(browser_vault_list(site="automaticai"))
+    assert "locked" not in out and out["items"][0]["handle"] == "op:ksj"
+    assert backend.resolve_password("op:ksj") == "pw-value"

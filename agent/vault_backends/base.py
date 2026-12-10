@@ -38,6 +38,11 @@ class LoginBackend(ABC):
     def is_unlocked(self) -> bool:
         return True
 
+    def locked_reason(self) -> Optional[str]:
+        """Why a backend that should unlock itself (ambient auth) is locked, with the operator fix; None when
+        the lock is the ordinary per-session one that ``unlock`` answers."""
+        return None
+
     def fill_context(self) -> AbstractContextManager:
         """Optional profile-exclusive context, entered after the origin pre-check: covers the in-context
         metadata re-check, secret resolution and the CDP write."""

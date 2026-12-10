@@ -2420,12 +2420,15 @@ DEFAULT_CONFIG = {
             "enabled": True,        # `op` CLI: Login items with a website URL become fillable handles.
             "account": "",          # account shorthand for `op --account`; empty = default account.
             "binary_path": "",      # absolute path to op; empty = PATH.
+            "ambient_auth": False,  # trust the configured CLI's non-interactive authentication.
+            "display_name": "",    # optional user-facing manager name.
             # Env var holding a service-account token (headless auth, no unlock prompt). Unset = prompt.
             "service_account_token_env": "OP_SERVICE_ACCOUNT_TOKEN",
         },
         "bitwarden": {
             "enabled": True,        # `bw` CLI (Password Manager, not Secrets Manager); run `bw login` once first.
             "binary_path": "",      # absolute path to bw; empty = PATH.
+            "session_file": "",     # optional owner-only 0600 bw-bridge session file; ~ expands.
         },
     },
     "secrets": {

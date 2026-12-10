@@ -36,6 +36,8 @@ class OnePasswordLoginBackend(LoginBackend):
 
     def __init__(self, cfg: Optional[dict] = None):
         self.cfg = cfg or {}
+        self.display_name = str(self.cfg.get("display_name") or self.display_name)
+        self._ambient_auth = self.cfg.get("ambient_auth") is True
         from agent.secret_scope import get_secret
         env_name = str(self.cfg.get("service_account_token_env") or "OP_SERVICE_ACCOUNT_TOKEN")
         self._service_token = get_secret(env_name, "") or ""
@@ -64,7 +66,7 @@ class OnePasswordLoginBackend(LoginBackend):
         account = str(self.cfg.get("account") or "")
         if account:
             env["OP_ACCOUNT"] = account
-        if self._service_token:
+        if self._service_token and not self._ambient_auth:
             env["OP_SERVICE_ACCOUNT_TOKEN"] = self._service_token
         elif session_token:
             # op signin --raw prints the bare token; the env var name carries the account shorthand,
@@ -73,7 +75,7 @@ class OnePasswordLoginBackend(LoginBackend):
         return env
 
     def is_unlocked(self) -> bool:
-        return bool(self._service_token) or _unlock.is_unlocked(self.name)
+        return self._ambient_auth or bool(self._service_token) or _unlock.is_unlocked(self.name)
 
     def unlock(self, master_password: str) -> None:
         """Mint a session token from the master password (consumed on stdin, never argv)."""
@@ -89,8 +91,8 @@ class OnePasswordLoginBackend(LoginBackend):
             raise RuntimeError("1Password was locked while unlocking; try again")
 
     def _run(self, *args: str) -> str:
-        token = None if self._service_token else _unlock.get_session_token(self.name)
-        if not self._service_token and not token:
+        token = None if self._ambient_auth or self._service_token else _unlock.get_session_token(self.name)
+        if not self._ambient_auth and not self._service_token and not token:
             raise UnlockRequired(self)
         proc = run_cli([str(self._op()), *args], env=self._env(token), timeout=_TIMEOUT, label="op",
                        timeout_message="op timed out", stdin=subprocess.DEVNULL)
@@ -98,7 +100,7 @@ class OnePasswordLoginBackend(LoginBackend):
             err = _scrub(proc.stderr or "")
             # A service account never holds a session, so an auth failure there is not a lock to undo:
             # surface op's own error instead of an unlock prompt that reports "already unlocked".
-            if not self._service_token and any(w in err.lower() for w in ("session", "sign in", "not signed in")):
+            if not self._ambient_auth and not self._service_token and any(w in err.lower() for w in ("session", "sign in", "not signed in")):
                 _unlock.lock(self.name)
                 raise UnlockRequired(self)
             raise RuntimeError(f"op failed: {err[:200]}")
