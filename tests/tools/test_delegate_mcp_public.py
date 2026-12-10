@@ -1,18 +1,59 @@
 """Public delegation regressions with deferred discovery and loopback MCP."""
+import asyncio
 import json
+import socket
+import threading
 
 import hermes_yaml as yaml
 import pytest
+import uvicorn
+from mcp.server import MCPServer
 
 from agent.subagent_lifecycle import SubagentLaunchRequest, SubagentLifecycleService
 from agent.tool_executor import _tool_search_scoped_names
 from hermes_constants import get_hermes_home
 from run_agent import AIAgent
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall
-from tests.tools.test_mcp_http_parallel_calls import _HttpPair
+from tests.waiting import wait_until
 from agent.subagents.spawn import delegate_task
 from tools.mcp.manager import discover_mcp_tools
 from tools.mcp.runtime import shutdown_mcp_servers
+
+
+class _HttpPair:
+    """Loopback Streamable HTTP MCP server with one ``probe`` tool that records each label it receives.
+
+    Upstream v1.0.0 folded tests/tools/test_mcp_http_parallel_calls.py (this helper's old home) into the
+    tests/tools/mcp journey suites, so the delegation regressions carry their own minimal copy."""
+
+    def __init__(self):
+        self.received = []
+        self.loop = None
+        server = MCPServer("delegation-probe")
+
+        @server.tool()
+        async def probe(label: str) -> str:
+            self.received.append(label)
+            return f"answer:{label}"
+
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{self.sock.getsockname()[1]}/mcp"
+        app = server.streamable_http_app(stateless_http=True, json_response=True)
+        self.uv = uvicorn.Server(uvicorn.Config(app, log_level="error", timeout_graceful_shutdown=2))
+
+    def start(self):
+        async def run():
+            self.loop = asyncio.get_running_loop()
+            await self.uv.serve(sockets=[self.sock])
+        self.thread = threading.Thread(target=lambda: asyncio.run(run()), daemon=True)
+        self.thread.start()
+        wait_until(lambda: self.uv.started, timeout=15, what="loopback MCP server startup")
+        return self
+
+    def stop(self):
+        self.uv.should_exit = True
+        self.thread.join(10)
 
 
 @pytest.fixture
