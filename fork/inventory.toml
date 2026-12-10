@@ -689,7 +689,7 @@ probes = [
 ]
 
 [[row]]
-id = "F40"
+id = "F41"
 title = "Lean delegation: workers default to no inherited MCP, explicit allowlist opt-in, scoped grants kept across the subagent lifecycle (33GOD-174)"
 kind = "behavior"
 status = "retained"
