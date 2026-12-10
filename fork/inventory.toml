@@ -681,7 +681,7 @@ probes = [
 ]
 
 [[row]]
-id = "F39"
+id = "F40"
 title = "Lean delegation: workers default to no inherited MCP, explicit allowlist opt-in, scoped grants kept across the subagent lifecycle (33GOD-174)"
 kind = "behavior"
 status = "retained"
@@ -689,9 +689,9 @@ ticket = "33GOD-174"
 commits = ["2518d74114", "f428995aa5"]
 paths = [
   "agent/subagent_lifecycle.py",
-  "model_tools.py",
-  "tools/delegate_tool_config.py",
-  "tools/delegate_tool_toolsets.py",
+  "agent/subagents/config.py",
+  "agent/subagents/toolsets.py",
+  "tools/toolsets.py",
 ]
 tests = [
   "tests/tools/test_delegate.py",
@@ -699,7 +699,7 @@ tests = [
   "tests/tools/test_delegate_mcp_public.py",
 ]
 probes = [
-  { file = "tools/delegate_tool_toolsets.py", re = "_delegation_mcp_allowlist", min = 2 },
+  { file = "agent/subagents/toolsets.py", re = "_delegation_mcp_allowlist", min = 2 },
 ]
 
 [[row]]

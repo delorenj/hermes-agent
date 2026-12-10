@@ -10,9 +10,9 @@ from hermes_constants import get_hermes_home
 from run_agent import AIAgent
 from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall
 from tests.tools.test_mcp_http_parallel_calls import _HttpPair
-from tools.delegate_tool import delegate_task
-from tools.mcp_tool_discovery import discover_mcp_tools
-from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+from agent.subagents.spawn import delegate_task
+from tools.mcp.manager import discover_mcp_tools
+from tools.mcp.runtime import shutdown_mcp_servers
 
 
 @pytest.fixture
@@ -148,7 +148,7 @@ def test_nested_orchestrator_turn_keeps_mcp_lean(servers, tmp_path):
 
 
 def test_none_parent_keeps_deferred_native_tools(servers):
-    from tools.delegate_tool import _build_child_agent
+    from agent.subagents.spawn import _build_child_agent
     with FakeLLMServer([Text("done")]) as llm:
         p = parent(llm, None)
         c = _build_child_agent(0, "inspect", None, None, None, 4, 1, p)

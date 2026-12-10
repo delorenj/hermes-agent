@@ -151,7 +151,7 @@ def _fetch_monitor_url(url: str) -> tuple[bool, str]:
     """
     from urllib.parse import urljoin
 
-    from tools.url_safety import create_ssrf_safe_client, is_safe_url
+    from utils.url_safety import create_ssrf_safe_client, is_safe_url
 
     current_url = str(url)
     if not current_url.lower().startswith(("http://", "https://")):
@@ -313,7 +313,7 @@ def _rehydrate_observation(value) -> Optional[MonitorOutcome]:
     return value
 
 
-def finish_monitor_run(delivery, fire_owner: Optional[str], execution_id: str) -> bool:
+def finish_monitor_run(delivery, fire_owner: Optional[str], execution_id: str, *, adapters=None, loop=None) -> bool:
     """Hold the fire lock across claim retirement, ledger CAS and monitor hash commit.
 
     mark_job_run retires the claim. Releasing its lock before ack would let a new owner
@@ -324,12 +324,12 @@ def finish_monitor_run(delivery, fire_owner: Optional[str], execution_id: str) -
     from cron.scheduler_bookkeeping import finish_completed_run
 
     if delivery.job.get("_monitor_observation") is None:
-        return finish_completed_run(delivery, fire_owner, execution_id)
+        return finish_completed_run(delivery, fire_owner, execution_id, adapters=adapters, loop=loop)
     with _fire_job_lock(delivery.job["id"]) as acquired:
         if not acquired:
             scheduler._record_fire_ownership_lost(delivery.job, fire_owner, execution_id)
             return True
-        return finish_completed_run(delivery, fire_owner, execution_id)
+        return finish_completed_run(delivery, fire_owner, execution_id, adapters=adapters, loop=loop)
 
 
 def acknowledge_completed_monitor(job: dict, receipt: Optional[dict], *, success: bool) -> None:

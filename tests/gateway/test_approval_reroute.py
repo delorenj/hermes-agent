@@ -20,8 +20,8 @@ from gateway.run_turn_runner import TurnRunner
 from gateway.run_turn_runner_approval_transport import approval_transport
 from gateway.session import SessionSource
 from gateway.turn_context import TurnContext
-from tools import approval, approval_context
-from tools.approval_gateway_wait import ApprovalUndeliverable, _await_gateway_decision
+from approval import context as approval_context, gate as approval
+from approval.gateway_wait import ApprovalUndeliverable, _await_gateway_decision
 
 ORIGIN = "agent:main:bloodbank:origin"
 HOME_CHAT = "424242"
@@ -274,7 +274,7 @@ def test_a_typed_approve_in_the_home_chat_resolves_the_origin_turn_end_to_end():
     """The real /approve handler, in a chat whose OWN session has nothing pending."""
     from gateway.approval_reroute import HumanApprovalTarget, track_rerouted
     from tests.gateway.test_approve_deny_commands import _make_event, _make_runner
-    from tools.approval_gateway_wait import _ApprovalEntry
+    from approval.gateway_wait import _ApprovalEntry
 
     runner = _make_runner()
     event = _make_event("/approve")  # telegram chat "c1", the home chat

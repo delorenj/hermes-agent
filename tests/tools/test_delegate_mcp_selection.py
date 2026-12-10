@@ -5,7 +5,7 @@ import json
 import pytest
 
 from run_agent import AIAgent
-from tools.delegate_tool import _build_child_agent
+from agent.subagents.spawn import _build_child_agent
 from tools.registry import registry
 
 
@@ -40,7 +40,7 @@ def test_default_child_excludes_parent_mcp_but_keeps_file(mcp_tools, tmp_path):
     try:
         assert "read_file" in c.valid_tool_names
         assert not {"mcp__alpha174__ping", "mcp__beta174__ping"} & c.valid_tool_names
-        from model_tools import handle_function_call
+        from tools.calls import handle_function_call
         sample = tmp_path / "sample.txt"
         sample.write_text("delegated native tool works", encoding="utf-8")
         result = handle_function_call("read_file", {"path": str(sample)}, task_id=c.session_id)
@@ -52,8 +52,8 @@ def test_default_child_excludes_parent_mcp_but_keeps_file(mcp_tools, tmp_path):
 
 def test_composite_alias_and_nested_children_exclude_ambient(mcp_tools, monkeypatch):
     registry.register_toolset_alias("file", "mcp-beta174")
-    monkeypatch.setattr("tools.delegate_tool._get_orchestrator_enabled", lambda: True)
-    monkeypatch.setattr("tools.delegate_tool._get_max_spawn_depth", lambda: 3)
+    monkeypatch.setattr("agent.subagents.spawn._get_orchestrator_enabled", lambda: True)
+    monkeypatch.setattr("agent.subagents.spawn._get_max_spawn_depth", lambda: 3)
     p = parent(["hermes-cli", "mcp-alpha174", "mcp-beta174"])
     c = build(p)
     grandchild = build(c)
@@ -68,7 +68,7 @@ def test_composite_alias_and_nested_children_exclude_ambient(mcp_tools, monkeypa
 
 
 def test_all_tools_parent_and_late_discovery(mcp_tools):
-    from model_tools import get_tool_definitions
+    from tools.schemas import get_tool_definitions
     p = parent(None)
     c = build(p)
     name = "mcp__late174__ping"
