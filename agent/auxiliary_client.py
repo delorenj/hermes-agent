@@ -5094,7 +5094,13 @@ def _resolve_custom_branch(req: _ResolveRequest) -> _ResolveResult:
         return _route_client(req, client, final_model)
     # Try custom first, then API-key providers (Codex excluded here:
     # falling through to Codex with no model is a stale-constant trap).
-    for try_fn in (_try_custom_endpoint, _resolve_api_key_provider):
+    # Fork (F19): the API-key walk is discovery. Once a main provider is selected, a custom route
+    # with no endpoint of its own must not land on whatever other provider has a key in the env
+    # (same rule as _discovery_chain_allowed); only installs with no main provider may guess.
+    walk = (_try_custom_endpoint, _resolve_api_key_provider)
+    if (_read_main_provider() or "").strip().lower() not in {"", "auto"}:
+        walk = (_try_custom_endpoint,)
+    for try_fn in walk:
         client, default = try_fn()
         if client is not None:
             final_model = _normalize_resolved_model(model or default, provider)
