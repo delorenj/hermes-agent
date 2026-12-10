@@ -703,6 +703,27 @@ probes = [
 ]
 
 [[row]]
+id = "F40"
+title = "Ambient vault auth for headless desks: op-router and a bw-bridge session file make browser_vault usable where nobody can answer an unlock prompt"
+kind = "behavior"
+status = "retained"
+commits = ["286abca24a"]
+paths = [
+  "agent/vault_backends/base.py",
+  "agent/vault_backends/bitwarden.py",
+  "agent/vault_backends/onepassword.py",
+  "hermes_cli/config_defaults.py",
+  "tools/browser_vault_tool.py",
+]
+tests = [
+  "tests/agent/test_vault_backends.py",
+]
+probes = [
+  { file = "agent/vault_backends/onepassword.py", re = "ambient_auth", min = 1 },
+  { file = "agent/vault_backends/bitwarden.py", re = "session_file", min = 1 },
+]
+
+[[row]]
 id = "O1"
 title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
 kind = "overlay"
