@@ -96,6 +96,19 @@ def _notifier(adapter, runner, source, session_key=ORIGIN):
     return approval_transport(TurnRunner(runner, ctx))
 
 
+def _cancellable_notify(notify, cancelled):
+    def guarded(data):
+        try:
+            if not cancelled.is_set():
+                notify(data)
+        finally:
+            if cancelled.is_set():
+                approval.resolve_gateway_approval_card(ORIGIN, "deny", data["request_id"])
+
+    guarded.wait_timeout_s = notify.wait_timeout_s
+    return guarded
+
+
 @pytest.fixture(autouse=True)
 def _clean():
     _reset_for_tests()
@@ -130,31 +143,37 @@ def test_prompt_reaches_the_home_channel_and_a_tap_resolves_the_origin_wait(monk
     _sync_schedule(monkeypatch)
     lane, human = MachineLane(), HumanChat()
     notify = _notifier(lane, _runner((None, human)), _source()).background_notify
+    cancelled = threading.Event()
+    notify = _cancellable_notify(notify, cancelled)
     result = {}
     worker = threading.Thread(
         target=lambda: result.update(_await_gateway_decision(ORIGIN, notify, dict(COMMAND))), daemon=True)
     worker.start()
-    for _ in range(200):
-        if human.cards:
-            break
-        threading.Event().wait(0.02)
-    assert lane.sent == [], "the readerless lane must never be the destination"
-    card = human.cards[0]
-    assert card["chat_id"] == HOME_CHAT
-    assert card["session_key"] == ORIGIN, "the tap must resolve the ORIGINAL turn's wait"
-    assert "earshot-pm" in card["description"], "the human must be told whose turn this is"
-    # The waiter was told the rerouted window, not approvals.timeout.
-    assert approval.get_pending_gateway_approval(ORIGIN)["timeout_s"] == approval_context._get_rerouted_approval_timeout()
+    try:
+        cards = wait_until(lambda: human.cards, timeout=30, what="home-channel approval card")
+        assert lane.sent == [], "the readerless lane must never be the destination"
+        card = cards[0]
+        assert card["chat_id"] == HOME_CHAT
+        assert card["session_key"] == ORIGIN, "the tap must resolve the ORIGINAL turn's wait"
+        assert "earshot-pm" in card["description"], "the human must be told whose turn this is"
+        # The waiter was told the rerouted window, not approvals.timeout.
+        assert approval.get_pending_gateway_approval(ORIGIN)["timeout_s"] == approval_context._get_rerouted_approval_timeout()
 
-    assert approval.resolve_gateway_approval_card(ORIGIN, "once", card["request_id"]) == 1
-    worker.join(timeout=5)
-    assert result.get("choice") == "once", result
+        assert approval.resolve_gateway_approval_card(ORIGIN, "once", card["request_id"]) == 1
+        worker.join(timeout=5)
+        assert result.get("choice") == "once", result
+    finally:
+        cancelled.set()
+        approval.resolve_gateway_approval(ORIGIN, "deny", resolve_all=True)
+        worker.join(timeout=5)
 
 
 def test_denying_in_the_home_channel_still_denies(monkeypatch):
     _sync_schedule(monkeypatch)
     human = HumanChat()
     notify = _notifier(MachineLane(), _runner((None, human)), _source()).background_notify
+    cancelled = threading.Event()
+    notify = _cancellable_notify(notify, cancelled)
     result = {}
     worker = threading.Thread(
         target=lambda: result.update(_await_gateway_decision(ORIGIN, notify, dict(COMMAND))), daemon=True)
@@ -162,12 +181,12 @@ def test_denying_in_the_home_channel_still_denies(monkeypatch):
     try:
         cards = wait_until(lambda: human.cards, timeout=30, what="home-channel approval card")
         assert approval.resolve_gateway_approval_card(ORIGIN, "deny", cards[0]["request_id"]) == 1
-    except BaseException:
+        worker.join(timeout=5)
+        assert result.get("choice") == "deny", result
+    finally:
+        cancelled.set()
         approval.resolve_gateway_approval(ORIGIN, "deny", resolve_all=True)
         worker.join(timeout=5)
-        raise
-    worker.join(timeout=5)
-    assert result.get("choice") == "deny", result
 
 
 def test_typed_approve_in_the_home_chat_finds_the_origin_session(monkeypatch):

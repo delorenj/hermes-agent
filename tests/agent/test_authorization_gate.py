@@ -287,11 +287,18 @@ class TestApprovalPathsRecordHumanWait:
             "pattern_keys": ["k"],
         }
         notified = threading.Event()
+        cancelled = threading.Event()
         result_holder = {}
+
+        def _notify(data):
+            if cancelled.is_set():
+                approval_mod.resolve_gateway_approval_card(SESSION, "deny", data["request_id"])
+            else:
+                notified.set()
 
         def _worker():
             result_holder["result"] = approval_mod._await_gateway_decision(
-                SESSION, lambda _data: notified.set(), approval_data
+                SESSION, _notify, approval_data
             )
 
         t = threading.Thread(target=_worker, daemon=True)
@@ -301,7 +308,8 @@ class TestApprovalPathsRecordHumanWait:
             wait_until(lambda: approval_human_wait.human_wait_seconds(SESSION) > 0.0,
                        timeout=30, what="gateway approval human wait to be recorded")
         finally:
-            # Resolve the pending entry via the real production path.
+            # The notifier may run after cleanup if the worker has not enqueued yet.
+            cancelled.set()
             approval_mod.resolve_gateway_approval(SESSION, "deny", resolve_all=True)
             t.join(timeout=5)
         assert not t.is_alive()
