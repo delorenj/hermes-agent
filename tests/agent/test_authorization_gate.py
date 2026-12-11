@@ -24,6 +24,8 @@ import time
 
 import pytest
 
+from tests.waiting import wait_until
+
 from agent.tool_executor import _ConcurrentToolAuthorizationGate
 from approval import gate as approval_mod
 from approval import context as approval_context
@@ -295,14 +297,15 @@ class TestApprovalPathsRecordHumanWait:
 
         t = threading.Thread(target=_worker, daemon=True)
         t.start()
-        assert notified.wait(timeout=5)
-        time.sleep(0.1)
+        # Deadlines, not delays: a loaded box (G2 under hermes-upgrade) missed the old 5 s / 0.1 s windows (HERMES-18).
+        assert notified.wait(timeout=30)
         try:
-            assert approval_human_wait.human_wait_seconds(SESSION) > 0.0
+            wait_until(lambda: approval_human_wait.human_wait_seconds(SESSION) > 0.0, timeout=30,
+                       what="the approval wait to be recorded as human wait")
         finally:
             # Resolve the pending entry via the real production path.
             approval_mod.resolve_gateway_approval(SESSION, "deny", resolve_all=True)
-            t.join(timeout=5)
+            t.join(timeout=30)
         assert not t.is_alive()
         # Window closed once the wait resolved.
         assert approval_human_wait._human_wait_states[SESSION].pending == 0

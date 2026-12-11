@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.waiting import wait_until
+
 import gateway.run  # load bootstrap before the per-test home I/O guard
 from gateway.approval_reroute import (
     answers_approvals, rerouted_session_for, resolve_human_target, _reset_for_tests)
@@ -133,10 +135,7 @@ def test_prompt_reaches_the_home_channel_and_a_tap_resolves_the_origin_wait(monk
     worker = threading.Thread(
         target=lambda: result.update(_await_gateway_decision(ORIGIN, notify, dict(COMMAND))), daemon=True)
     worker.start()
-    for _ in range(200):
-        if human.cards:
-            break
-        threading.Event().wait(0.02)
+    wait_until(lambda: human.cards, timeout=30, what="the approval card in the home chat")  # HERMES-18
     assert lane.sent == [], "the readerless lane must never be the destination"
     card = human.cards[0]
     assert card["chat_id"] == HOME_CHAT
@@ -158,10 +157,7 @@ def test_denying_in_the_home_channel_still_denies(monkeypatch):
     worker = threading.Thread(
         target=lambda: result.update(_await_gateway_decision(ORIGIN, notify, dict(COMMAND))), daemon=True)
     worker.start()
-    for _ in range(200):
-        if human.cards:
-            break
-        threading.Event().wait(0.02)
+    wait_until(lambda: human.cards, timeout=30, what="the approval card in the home chat")  # HERMES-18
     approval.resolve_gateway_approval_card(ORIGIN, "deny", human.cards[0]["request_id"])
     worker.join(timeout=5)
     assert result.get("choice") == "deny", result
@@ -173,10 +169,7 @@ def test_typed_approve_in_the_home_chat_finds_the_origin_session(monkeypatch):
     notify = _notifier(MachineLane(), _runner((None, human)), _source()).background_notify
     worker = threading.Thread(target=lambda: _await_gateway_decision(ORIGIN, notify, dict(COMMAND)), daemon=True)
     worker.start()
-    for _ in range(200):
-        if human.cards:
-            break
-        threading.Event().wait(0.02)
+    wait_until(lambda: human.cards, timeout=30, what="the approval card in the home chat")  # HERMES-18
     home_source = SessionSource(platform=Platform.TELEGRAM, chat_id=HOME_CHAT, chat_type="dm", user_id="jarad")
     other_source = SessionSource(platform=Platform.TELEGRAM, chat_id="999", chat_type="dm", user_id="x")
     assert rerouted_session_for(human, home_source) == ORIGIN
@@ -260,11 +253,8 @@ def test_timeout_notice_lands_in_the_home_channel_and_names_the_origin(monkeypat
     notify = _notifier(MachineLane(), _runner((None, human)), _source()).background_notify
     result = _await_gateway_decision(ORIGIN, notify, dict(COMMAND))
     assert result["resolved"] is False and result["choice"] is None, result  # silence is never consent
-    for _ in range(100):
-        if human.texts:
-            break
-        threading.Event().wait(0.02)
-    assert human.texts, "a timeout must produce a visible notice where the prompt was shown"
+    wait_until(lambda: human.texts, timeout=30,
+               what="a visible timeout notice where the prompt was shown")  # HERMES-18
     chat_id, text = human.texts[-1]
     assert chat_id == HOME_CHAT
     assert "NOT run" in text and "earshot-pm" in text and "rerouted_timeout" in text
