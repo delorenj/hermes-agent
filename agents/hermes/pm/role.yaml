@@ -36,9 +36,9 @@ profile: "hermes-agent-pm"
 
 # Telegram bot identity (one bot per agent — see docs/architecture.md).
 telegram:
-  provisioning_status: "deferred"
-  bot_username: "hermes_agent_pm_bot"
-  bot_id: ""
+  provisioning_status: "verified"
+  bot_username: "hermes_pm_bot_agent"
+  bot_id: "9176013951"
 
 # Slack is opt-in. Credentials live in 1Password and the profile maps only
 # op:// references; this block records safe state and auth.test identity.
