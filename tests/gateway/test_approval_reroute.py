@@ -159,6 +159,12 @@ def test_prompt_reaches_the_home_channel_and_a_tap_resolves_the_origin_wait(monk
         # The waiter was told the rerouted window, not approvals.timeout.
         assert approval.get_pending_gateway_approval(ORIGIN)["timeout_s"] == approval_context._get_rerouted_approval_timeout()
 
+        def card_is_actionable():
+            with approval._lock:
+                entry = approval._entry_for_request(ORIGIN, card["request_id"])
+                return entry is not None and not entry.event.is_set() and not entry.card_deny_only
+
+        wait_until(card_is_actionable, timeout=30, what="home-channel approval card to become actionable")
         assert approval.resolve_gateway_approval_card(ORIGIN, "once", card["request_id"]) == 1
         worker.join(timeout=5)
         assert result.get("choice") == "once", result
