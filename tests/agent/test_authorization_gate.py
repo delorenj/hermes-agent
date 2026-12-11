@@ -28,6 +28,7 @@ from agent.tool_executor import _ConcurrentToolAuthorizationGate
 from approval import gate as approval_mod
 from approval import context as approval_context
 from approval import human_wait as approval_human_wait
+from tests.waiting import wait_until
 
 
 @pytest.fixture(autouse=True)
@@ -295,10 +296,10 @@ class TestApprovalPathsRecordHumanWait:
 
         t = threading.Thread(target=_worker, daemon=True)
         t.start()
-        assert notified.wait(timeout=5)
-        time.sleep(0.1)
         try:
-            assert approval_human_wait.human_wait_seconds(SESSION) > 0.0
+            wait_until(notified.is_set, timeout=30, what="gateway approval notification")
+            wait_until(lambda: approval_human_wait.human_wait_seconds(SESSION) > 0.0,
+                       timeout=30, what="gateway approval human wait to be recorded")
         finally:
             # Resolve the pending entry via the real production path.
             approval_mod.resolve_gateway_approval(SESSION, "deny", resolve_all=True)

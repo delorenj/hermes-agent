@@ -22,6 +22,7 @@ from gateway.session import SessionSource
 from gateway.turn_context import TurnContext
 from approval import context as approval_context, gate as approval
 from approval.gateway_wait import ApprovalUndeliverable, _await_gateway_decision
+from tests.waiting import wait_until
 
 ORIGIN = "agent:main:bloodbank:origin"
 HOME_CHAT = "424242"
@@ -158,11 +159,13 @@ def test_denying_in_the_home_channel_still_denies(monkeypatch):
     worker = threading.Thread(
         target=lambda: result.update(_await_gateway_decision(ORIGIN, notify, dict(COMMAND))), daemon=True)
     worker.start()
-    for _ in range(200):
-        if human.cards:
-            break
-        threading.Event().wait(0.02)
-    approval.resolve_gateway_approval_card(ORIGIN, "deny", human.cards[0]["request_id"])
+    try:
+        cards = wait_until(lambda: human.cards, timeout=30, what="home-channel approval card")
+        assert approval.resolve_gateway_approval_card(ORIGIN, "deny", cards[0]["request_id"]) == 1
+    except BaseException:
+        approval.resolve_gateway_approval(ORIGIN, "deny", resolve_all=True)
+        worker.join(timeout=5)
+        raise
     worker.join(timeout=5)
     assert result.get("choice") == "deny", result
 
