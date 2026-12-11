@@ -138,3 +138,10 @@ template_rev: "50fa55acfcb30091e9224ce9b43f7f170e31e27e"
 deployment:
   local_only: false
   systemd: required
+company_identity:
+  version: 1
+  subject: "d175769e-93a1-4110-ad4d-67bbe5ab45f0"
+  handle: "hermes-agent-pm"
+  email: "hermes-agent-pm@agents.delo.sh"
+  status: "active"
+  enrolled_at: "2026-12-11T14:55:45.072Z"
