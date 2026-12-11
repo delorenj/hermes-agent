@@ -28,6 +28,7 @@ from agent.tool_executor import _ConcurrentToolAuthorizationGate
 from tools import approval as approval_mod
 from tools import approval_context
 from tools import approval_human_wait
+from tests.waiting import wait_until
 
 
 @pytest.fixture(autouse=True)
@@ -286,24 +287,32 @@ class TestApprovalPathsRecordHumanWait:
             "pattern_keys": ["k"],
         }
         notified = threading.Event()
+        cancelled = threading.Event()
         result_holder = {}
+
+        def _notify(_data):
+            notified.set()
+            if cancelled.is_set():
+                approval_mod.resolve_gateway_approval(SESSION, "deny", resolve_all=True)
 
         def _worker():
             result_holder["result"] = approval_mod._await_gateway_decision(
-                SESSION, lambda _data: notified.set(), approval_data
+                SESSION, _notify, approval_data
             )
 
         t = threading.Thread(target=_worker, daemon=True)
         t.start()
-        assert notified.wait(timeout=5)
-        time.sleep(0.1)
         try:
-            assert approval_human_wait.human_wait_seconds(SESSION) > 0.0
+            assert notified.wait(timeout=30), "timed out waiting for approval notification"
+            wait_until(lambda: approval_human_wait.human_wait_seconds(SESSION) > 0.0,
+                       timeout=30, what="gateway human-wait window")
         finally:
-            # Resolve the pending entry via the real production path.
+            cancelled.set()
+            # The notifier also resolves if enqueue happens after this attempt.
             approval_mod.resolve_gateway_approval(SESSION, "deny", resolve_all=True)
-            t.join(timeout=5)
-        assert not t.is_alive()
+            t.join(timeout=30)
+            assert not t.is_alive(), "approval worker did not exit during cleanup"
+        assert result_holder["result"]["choice"] == "deny"
         # Window closed once the wait resolved.
         assert approval_human_wait._human_wait_states[SESSION].pending == 0
 
