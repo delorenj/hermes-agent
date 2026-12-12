@@ -736,7 +736,7 @@ id = "O1"
 title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
 kind = "overlay"
 status = "retained"
-commits = ["6ceb0a143a", "9769f0f8fe"]
+commits = ["6ceb0a143a", "9769f0f8fe", "e8db47672b", "08268e68a1"]
 paths = [
   ".project.json",
   ".copier-answers.yml",
