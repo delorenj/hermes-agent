@@ -732,6 +732,21 @@ probes = [
 ]
 
 [[row]]
+id = "F42"
+title = "Telegram: a voice note the recipient refuses (VOICE_MESSAGES_FORBIDDEN) is delivered as a playable MP3 audio file"
+kind = "behavior"
+status = "retained"
+commits = ["f9eef185ee"]
+paths = [
+  "plugins/platforms/telegram/adapter.py",
+  "plugins/platforms/telegram/standalone.py",
+  "plugins/platforms/telegram/telegram_voice_forbidden.py",
+]
+tests = [
+  "tests/gateway/test_telegram_voice_forbidden.py",
+]
+
+[[row]]
 id = "O1"
 title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
 kind = "overlay"
