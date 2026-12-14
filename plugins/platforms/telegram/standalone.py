@@ -217,6 +217,36 @@ async def _telegram_send_text_chunk(bot, chat_id, chunk, parse_mode, has_html, t
 
 async def _telegram_send_one_media(bot, chat_id, media_path, is_voice, *, caption, parse_mode, has_html,
                                    thread_kwargs, force_document):
+    """One file; a voice note the recipient refuses (Voice Messages privacy: VOICE_MESSAGES_FORBIDDEN)
+    goes out as a playable MP3 via sendAudio instead, as the adapter does."""
+    from plugins.platforms.telegram.telegram_voice_forbidden import (
+        bot_key_of, is_voice_forbidden_error, remember_voice_forbidden, transcode_to_mp3_async, voice_known_forbidden)
+    kwargs = dict(caption=caption, parse_mode=parse_mode, has_html=has_html,
+                  thread_kwargs=thread_kwargs, force_document=force_document)
+    voice_note = is_voice and os.path.splitext(media_path)[1].lower() in _VOICE_EXTS
+    if voice_note and not voice_known_forbidden(bot_key_of(bot), chat_id):
+        try:
+            return await _telegram_send_one_media_once(bot, chat_id, media_path, is_voice, **kwargs)
+        except Exception as voice_err:
+            if not is_voice_forbidden_error(voice_err):
+                raise
+            remember_voice_forbidden(bot_key_of(bot), chat_id)
+            logger.warning("chat %s refuses voice messages (VOICE_MESSAGES_FORBIDDEN); sending %s as an audio file",
+                           chat_id, os.path.basename(media_path))
+    elif not voice_note:
+        return await _telegram_send_one_media_once(bot, chat_id, media_path, is_voice, **kwargs)
+    mp3_path = await transcode_to_mp3_async(media_path)
+    if not mp3_path:  # no ffmpeg: the voice note is still the best attempt (it raises the real refusal)
+        return await _telegram_send_one_media_once(bot, chat_id, media_path, is_voice, **kwargs)
+    try:
+        return await _telegram_send_one_media_once(bot, chat_id, mp3_path, False, **kwargs)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(mp3_path)
+
+
+async def _telegram_send_one_media_once(bot, chat_id, media_path, is_voice, *, caption, parse_mode, has_html,
+                                        thread_kwargs, force_document):
     """Upload one file with adapter-matching fallbacks (thread-not-found -> no
     ``message_thread_id``; caption parse failure -> plain caption); retries re-seek the file."""
     ext = os.path.splitext(media_path)[1].lower()

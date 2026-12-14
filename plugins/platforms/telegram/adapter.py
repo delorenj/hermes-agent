@@ -230,6 +230,8 @@ from plugins.platforms.telegram.telegram_split import (
     REPLY_FILE_MAX_BYTES, reply_message_count, send_reply_document, split_reply_anchor)
 from plugins.platforms.telegram.telegram_typing_gate import claim_ai_action, typing_may_fire
 from plugins.platforms.telegram.telegram_voice_mention import admit_media, cache_inbound_voice
+from plugins.platforms.telegram.telegram_voice_forbidden import (
+    bot_key_of, is_voice_forbidden_error, remember_voice_forbidden, transcode_to_mp3_async, voice_known_forbidden)
 from plugins.platforms.telegram.telegram_group_observe import apply_group_observe_attribution, observed_media_note
 from plugins.platforms.telegram.telegram_picker_labels import model_button_labels
 from plugins.platforms.telegram.telegram_topic_routing import TelegramTopicRoutingMixin
@@ -4830,6 +4832,38 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
                 raise
         raise _last_parse_error or RuntimeError("Telegram send_voice failed for all caption variants")
 
+    async def _send_audio_player(self, audio_file, audio_path, chat_id, reply_to, metadata, caption, duration_secs):
+        """sendAudio (MP3/M4A) with the file's own tags and cover art as the player's title and thumbnail."""
+        player = await asyncio.to_thread(audio_player_fields, audio_path)
+        cover_path = player.pop("thumbnail_path", None)
+        if cover_path:  # a path, not a handle: PTB reads it per attempt, so retries keep the cover
+            player["thumbnail"] = cover_path
+        try:
+            return await self._send_voice_bubble(
+                audio_file, chat_id, reply_to, metadata, caption, duration_secs,
+                send_fn=self._bot.send_audio, media_key="audio", **player)
+        finally:
+            if cover_path:
+                with contextlib.suppress(OSError):
+                    os.unlink(cover_path)
+
+    def _voice_forbid_key(self) -> str:
+        """Which bot a remembered VOICE_MESSAGES_FORBIDDEN belongs to: privacy exceptions are per bot."""
+        return bot_key_of(self._bot)
+
+    async def _send_voice_as_audio_file(self, audio_path, chat_id, caption, reply_to, metadata, duration_secs) -> SendResult:
+        """A voice note the recipient refuses (Voice Messages privacy), sent as a playable MP3 instead."""
+        mp3_path = await transcode_to_mp3_async(audio_path)
+        if not mp3_path:
+            return await super().send_voice(chat_id, audio_path, caption, reply_to, metadata=metadata)
+        try:
+            with open(mp3_path, "rb") as audio_file:  # noqa: ASYNC230 -- streamed to the upload
+                msg = await self._send_audio_player(audio_file, mp3_path, chat_id, reply_to, metadata, caption, duration_secs)
+            return SendResult(success=True, message_id=str(msg.message_id))
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(mp3_path)
+
     async def send_voice(
         self, chat_id: str, audio_path: str, caption: Optional[str] = None, reply_to: Optional[str] = None,
         metadata: Optional[dict[str, Any]] = None, **kwargs) -> SendResult:
@@ -4854,23 +4888,26 @@ class TelegramAdapter(TelegramContactMixin, TelegramHeldInboundMixin, TelegramRe
                         self.name, os.path.basename(audio_path))
             # Telegram drops duration for long clips (~5 min+, shows 0:00).
             _duration_secs = await asyncio.to_thread(_probe_voice_duration_seconds, audio_path)
+            ext = os.path.splitext(audio_path)[1].lower()
+            if ext in {".ogg", ".opus"} and voice_known_forbidden(self._voice_forbid_key(), chat_id):
+                # This recipient refuses voice notes (privacy setting): go straight to a playable audio file.
+                return await self._send_voice_as_audio_file(audio_path, chat_id, caption, reply_to, metadata, _duration_secs)
             with open(audio_path, "rb") as audio_file:  # noqa: ASYNC230 -- file handle is streamed to the upload; a local open() is non-blocking in practice
-                ext = os.path.splitext(audio_path)[1].lower()
                 if ext in {".ogg", ".opus"}:  # round playable voice bubble
-                    msg = await self._send_voice_bubble(audio_file, chat_id, reply_to, metadata, caption, _duration_secs)
-                elif ext in {".mp3", ".m4a"}:  # Bot API sendAudio only accepts MP3 / M4A
-                    player = await asyncio.to_thread(audio_player_fields, audio_path)
-                    cover_path = player.pop("thumbnail_path", None)
-                    if cover_path:  # a path, not a handle: PTB reads it per attempt, so retries keep the cover
-                        player["thumbnail"] = cover_path
                     try:
-                        msg = await self._send_voice_bubble(
-                            audio_file, chat_id, reply_to, metadata, caption, _duration_secs,
-                            send_fn=self._bot.send_audio, media_key="audio", **player)
-                    finally:
-                        if cover_path:
-                            with contextlib.suppress(OSError):
-                                os.unlink(cover_path)
+                        msg = await self._send_voice_bubble(audio_file, chat_id, reply_to, metadata, caption, _duration_secs)
+                    except Exception as voice_err:
+                        if not is_voice_forbidden_error(voice_err):
+                            raise
+                        # Voice Messages privacy refuses every bot: sendAudio is not a voice note and still delivers.
+                        remember_voice_forbidden(self._voice_forbid_key(), chat_id)
+                        logger.warning(
+                            "[%s] chat %s refuses voice messages (VOICE_MESSAGES_FORBIDDEN); sending %s as an audio file",
+                            self.name, chat_id, os.path.basename(audio_path))
+                        return await self._send_voice_as_audio_file(
+                            audio_path, chat_id, caption, reply_to, metadata, _duration_secs)
+                elif ext in {".mp3", ".m4a"}:  # Bot API sendAudio only accepts MP3 / M4A
+                    msg = await self._send_audio_player(audio_file, audio_path, chat_id, reply_to, metadata, caption, _duration_secs)
                 else:  # formats Telegram can't play natively (.wav, .flac, ...)
                     return await self.send_document(
                         chat_id=chat_id, file_path=audio_path, caption=caption, reply_to=reply_to, metadata=metadata)
