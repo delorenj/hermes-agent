@@ -3,7 +3,6 @@
   "project_description": "Hermes Agent core (delorenj fork): gateway, CLI, tools, TTS seams; the maintained source for every Hermes profile",
   "project_id": "hermes-agent",
   "repo_path": "/home/delorenj/.hermes/hermes-agent",
-  "status": "active",
   "source_artifacts": [],
   "template": {
     "commonproject": {
