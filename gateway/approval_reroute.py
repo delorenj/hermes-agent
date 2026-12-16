@@ -8,8 +8,10 @@ ran out (earshot-pm on EARS-59, 2026-11-25). Adapters declare that with
 instead and keeps the answer bound to the ORIGINAL session:
 
 * the target is the turn's own profile's home channel on an adapter that answers approvals, else the
-  gateway host's (launch profile's) home channel; relay-fronted homes are skipped (no buttons, no
-  typed answer routing);
+  gateway host's (launch profile's) home channel, else any other served profile's home channel (a
+  profile with no bot of its own, under a launch profile with no live transport, still reaches the
+  operator through a sibling bot: MOBI-102, 2026-12-13); relay-fronted homes are skipped (no buttons,
+  no typed answer routing);
 * the card's buttons carry the origin ``session_key``, so a tap resolves the waiting turn;
 * a typed ``/approve`` / ``/deny`` in that home chat finds the rerouted prompt through
   :func:`rerouted_session_for` (``gateway/slash_commands.py``);
@@ -71,13 +73,16 @@ def _profile_label(profile: Optional[str]) -> str:
 
 def resolve_human_target(runner: Any, source: Any) -> Optional[HumanApprovalTarget]:
     """The home channel a prompt from *source*'s turn should go to: the turn's own profile's first,
-    else the gateway host's. ``None`` when no served profile offers one."""
+    else the gateway host's, else the first other served profile's. ``None`` when no served profile
+    offers one. The card names the origin profile (:func:`rerouted_reason`), so a prompt shown in a
+    sibling bot's chat still says whose turn is waiting."""
     served = getattr(runner, "_served_home_channel_transports", None)
     if not callable(served):
         return None
     origin_profile = getattr(source, "profile", None) or None
     own: list[HumanApprovalTarget] = []
     host: list[HumanApprovalTarget] = []
+    others: list[HumanApprovalTarget] = []
     try:
         homes = list(served())
     except Exception:
@@ -103,7 +108,9 @@ def resolve_human_target(runner: Any, source: Any) -> Optional[HumanApprovalTarg
             own.append(target)
         elif profile is None:
             host.append(target)
-    picked = (own or host or [None])[0]
+        else:
+            others.append(target)
+    picked = (own or host or others or [None])[0]
     return picked
 
 
@@ -112,7 +119,7 @@ def undeliverable_reason(source: Any) -> str:
     return (
         f"this turn came in over {_platform_label(source)}, which no person reads, and profile "
         f"'{_profile_label(getattr(source, 'profile', None))}' has no human home channel the gateway "
-        "can reach (and neither does the gateway host). Nobody was asked. Tell the operator this "
+        "can reach (and neither does the gateway host or any other served profile). Nobody was asked. Tell the operator this "
         "command needs approval and that the profile needs a home channel (run /sethome in its "
         "Telegram DM, or set TELEGRAM_HOME_CHANNEL)."
     )

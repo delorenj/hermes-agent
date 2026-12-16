@@ -127,6 +127,30 @@ def test_profile_home_wins_over_host_home_and_relay_homes_are_skipped():
     assert resolve_human_target(_runner(("earshot-pm", MachineLane())), _source()) is None
 
 
+def test_a_botless_profile_under_a_botless_host_reaches_a_sibling_profiles_home():
+    # MOBI-102 (2026-12-13): mobile-deploy-hub-pm has Telegram disabled and the launch profile has no
+    # live Telegram transport, so its prompt reached nobody while holocene-pm's bot sat in the
+    # operator's DM. A sibling's home is the last resort: own and host homes still win over it.
+    sibling, host, own = HumanChat(), HumanChat(), HumanChat()
+    sib_row = ("holocene-pm", Platform.TELEGRAM, None, _home("sib"), SimpleNamespace(adapter=sibling, is_relay=False))
+    runner = SimpleNamespace(_served_home_channel_transports=lambda: [sib_row])
+    picked = resolve_human_target(runner, _source("mobile-deploy-hub-pm"))
+    assert picked.adapter is sibling and picked.profile == "holocene-pm"
+    assert picked.origin_profile == "mobile-deploy-hub-pm"
+    host_row = (None, Platform.TELEGRAM, None, _home("host"), SimpleNamespace(adapter=host, is_relay=False))
+    own_row = ("mobile-deploy-hub-pm", Platform.TELEGRAM, None, _home("own"), SimpleNamespace(adapter=own, is_relay=False))
+    rows = [sib_row, host_row]
+    runner = SimpleNamespace(_served_home_channel_transports=lambda: rows)
+    assert resolve_human_target(runner, _source("mobile-deploy-hub-pm")).adapter is host
+    rows.append(own_row)
+    assert resolve_human_target(runner, _source("mobile-deploy-hub-pm")).adapter is own
+    # A sibling that cannot answer (machine lane, relay) is still never picked.
+    runner = SimpleNamespace(_served_home_channel_transports=lambda: [
+        ("holocene-pm", Platform.TELEGRAM, None, _home("sib"), SimpleNamespace(adapter=MachineLane(), is_relay=False)),
+        ("voxxy", Platform.TELEGRAM, None, _home("sib"), SimpleNamespace(adapter=HumanChat(), is_relay=True))])
+    assert resolve_human_target(runner, _source("mobile-deploy-hub-pm")) is None
+
+
 def test_prompt_reaches_the_home_channel_and_a_tap_resolves_the_origin_wait(monkeypatch):
     _sync_schedule(monkeypatch)
     lane, human = MachineLane(), HumanChat()
