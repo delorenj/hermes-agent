@@ -521,8 +521,8 @@ id = "F29"
 title = "Approval prompts from readerless chats reroute to the human home channel"
 kind = "behavior"
 status = "retained"
-note = "Re-homed into the approval/ package at the v1.0.0 merge (tools/approval*.py are generated shims)."
-commits = ["7871cf3f1c"]
+note = "Re-homed into the approval/ package at the v1.0.0 merge (tools/approval*.py are generated shims); a sibling profile's human home is the last resort after the origin and host homes."
+commits = ["7871cf3f1c", "345e3113d2"]
 paths = [
   "gateway/approval_reroute.py",
   "gateway/platforms/base.py",
@@ -751,7 +751,7 @@ id = "O1"
 title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
 kind = "overlay"
 status = "retained"
-commits = ["6ceb0a143a", "9769f0f8fe", "e8db47672b", "08268e68a1"]
+commits = ["6ceb0a143a", "9769f0f8fe", "e8db47672b", "08268e68a1", "ce60607be0"]
 paths = [
   ".project.json",
   ".copier-answers.yml",
