@@ -383,3 +383,36 @@ def test_a_plugin_declaring_both_hooks_validates(tmp_path):
         "    ctx.register_hook('on_session_prompt_settled', seen)\n", encoding="utf-8")
     report = doctor_plugin(root)
     assert report.ok, report.format_text()
+
+
+def test_safe_session_prompt_dispatch_is_suppressed(owner, monkeypatch):
+    from gateway import session_prompt_hooks as hooks
+    calls = []
+    monkeypatch.setattr("gateway.session_policy.policy_for_source", lambda runner, source: SimpleNamespace(safe_mode=True))
+    monkeypatch.setattr(hooks, "_calls", SimpleNamespace(put=calls.append))
+    hooks._enqueue(hooks.OPENED, owner.authority, {"session_id": "s"})
+    hooks._enqueue(hooks.SETTLED, owner.authority, {"session_id": "s"})
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_safe_session_reset_command_fires_no_owner_hook(monkeypatch):
+    from gateway.slash_commands_session import GatewaySessionCommandsMixin as Commands
+    calls = []
+
+    async def finalize(**kw):
+        calls.append(("finalize", kw.get("suppress_hooks")))
+        return []
+
+    async def reset(**kw):
+        calls.append(("reset", kw))
+
+    async def emit(event, context):
+        calls.append((event, context))
+
+    monkeypatch.setattr("gateway.session_policy.policy_for_source", lambda runner, source: SimpleNamespace(safe_mode=True))
+    runner = SimpleNamespace(_finalize_session_off_loop=finalize, _reset_session_off_loop=reset, hooks=SimpleNamespace(emit=emit))
+    source = SimpleNamespace(platform=SimpleNamespace(value="local"), user_id="u")
+    await Commands._fire_session_reset_hooks(runner, source, "route", "old", "new")
+    await Commands._fire_plugin_session_reset(runner, source, "route", "old", "new")
+    assert calls == [("finalize", True)]

@@ -130,6 +130,11 @@ def _frame_owner(events, session_id):
 
 def _enqueue(hook_name, authority, payload) -> None:
     global _worker
+    if authority is not None:
+        from gateway.session_policy import source_safe_mode
+        live = authority.sessions.get(payload['session_id'])
+        if live is not None and source_safe_mode(authority.runner, live.source):
+            return
     _calls.put((contextvars.copy_context(), hook_name, authority, payload))
     with _worker_lock:
         if _worker is None or not _worker.is_alive():

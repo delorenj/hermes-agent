@@ -1299,6 +1299,20 @@ def policy_for_source(runner, source):
     return None
 
 
+def source_safe_mode(runner, source) -> bool:
+    """Whether *source*'s frozen launch policy is safe mode, asked before the owner fires its own hooks.
+
+    Takes the live source, never a transcript id: a compression or reset moves the transcript to a
+    child row, and an id lookup would then miss the policy and fire the hooks."""
+    try:
+        policy = policy_for_source(runner, source)
+    except AuthorityRefusal:
+        # An unrecovered receipt is no evidence of a safe launch: keep the ordinary lifecycle, visibly.
+        logging.getLogger(__name__).warning('Cannot resolve the session policy before its hooks', exc_info=True)
+        return False
+    return bool(policy and policy.safe_mode)
+
+
 def workspace_ready(policy) -> bool:
     """Readiness, not structure: a removed workspace keeps the chat readable and movable, but no
     turn runs in a missing directory. A cwd spelled for another OS restores (the receipt records where the

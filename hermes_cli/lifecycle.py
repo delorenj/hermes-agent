@@ -96,9 +96,10 @@ def session_end_messages(results: Any) -> list[str]:
     return messages
 
 
-def finalize_session(**kwargs: Any) -> list[Any]:
+def finalize_session(*, suppress_hooks: bool = False, **kwargs: Any) -> list[Any]:
     """Notify observers and hard-close one core-owned Relay conversation."""
-    _observe("on_session_finalize", **kwargs)
+    if not suppress_hooks:
+        _observe("on_session_finalize", **kwargs)
 
     session_id = str(kwargs.get("session_id") or "")
     if session_id:
@@ -112,4 +113,4 @@ def finalize_session(**kwargs: Any) -> list[Any]:
         except Exception:
             logger.warning("Core Relay session finalization failed", exc_info=True)
 
-    return _plugin_hooks("on_session_finalize", **kwargs)
+    return [] if suppress_hooks else _plugin_hooks("on_session_finalize", **kwargs)

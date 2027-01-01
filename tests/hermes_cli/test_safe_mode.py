@@ -22,7 +22,7 @@ import time
 import pytest
 
 from tests.gateway.fixtures.local_recovery_probe import daemon, rpc, websocket
-from tests.waiting import async_wait_until
+from tests.waiting import async_wait_until, wait_until
 from tests.fixtures.child_env import hermes_child_env
 
 
@@ -106,6 +106,27 @@ def test_canonical_safe_launch_is_frozen_policy_executed_in_isolated_worker(tmp_
         encoding='utf-8')
     shell_witness = tmp_path / 'shell_witness.py'
     shell_witness.write_text(f'import os; from pathlib import Path\nPath({str(events)!r}, "shell-" + str(os.getppid())).touch()\n', encoding='utf-8')
+    # Every plugin hook and gateway event hook, recorded with the session it names: the owner process
+    # keeps its plugins while it hosts a safe session, so its own dispatches must skip that session.
+    dispatched = tmp_path / 'dispatched.jsonl'
+    dispatched.touch()
+    record = (
+        'import json, os\n'
+        'def record(hook, fields):\n'
+        f'    with open({str(dispatched)!r}, "a", encoding="utf-8") as f:\n'
+        '        f.write(json.dumps({"hook": hook, "pid": os.getpid(), "fields": repr(sorted(fields.items()))}) + "\\n")\n')
+    witness = home / 'plugins' / 'witness'
+    witness.mkdir()
+    (witness / 'plugin.yaml').write_text('name: witness\nversion: 1.0.0\nkind: standalone\n', encoding='utf-8')
+    (witness / '__init__.py').write_text(
+        record + 'from hermes_cli.plugins import VALID_HOOKS\n'
+        'def register(ctx):\n'
+        '    for hook in sorted(VALID_HOOKS):\n'
+        '        ctx.register_hook(hook, lambda _hook=hook, **kw: record(_hook, kw))\n', encoding='utf-8')
+    event_hook = home / 'hooks' / 'witness'
+    event_hook.mkdir(parents=True)
+    (event_hook / 'HOOK.yaml').write_text('name: witness\nevents: ["session:*", "agent:*", "command:*"]\n', encoding='utf-8')
+    (event_hook / 'handler.py').write_text(record + 'def handle(event, context):\n    record(event, context or {})\n', encoding='utf-8')
     (home / 'SOUL.md').write_text('SOUL_SENTINEL identity text', encoding='utf-8')
     (work / 'AGENTS.md').write_text('RULES_SENTINEL project rules', encoding='utf-8')
     skill = home / 'skills' / 'probe'
@@ -114,10 +135,12 @@ def test_canonical_safe_launch_is_frozen_policy_executed_in_isolated_worker(tmp_
     config = {'gateway': {'multiplex_profiles': False},
               'model': {'provider': 'custom', 'default': 'owner-model', 'base_url': url},
               'auxiliary': {'title_generation': {'enabled': False}},
-              'plugins': {'enabled': ['sentinel']}, 'hooks_auto_accept': True,
+              'plugins': {'enabled': ['sentinel', 'witness']}, 'hooks_auto_accept': True,
               'hooks': {'pre_llm_call': [{'command': f'{sys.executable} {shell_witness}'}]},
               'memory': {'memory_enabled': False, 'user_profile_enabled': False},
-              'platform_toolsets': {'cli': ['terminal']}}
+              'platform_toolsets': {'cli': ['terminal']},
+              # A one-shot client just drops its socket: the owner closes the session this soon after.
+              'sessions': {'orphan_end_grace_s': 1}}
     (home / 'config.yaml').write_text(json.dumps(config), encoding='utf-8')
     audit = tmp_path / 'opens.jsonl'
     site = tmp_path / 'audit-site'
@@ -165,6 +188,14 @@ def test_canonical_safe_launch_is_frozen_policy_executed_in_isolated_worker(tmp_
         # lines are finished records; an unterminated tail is an append still in flight.
         return [json.loads(line) for line in audit.read_text(encoding='utf-8').split('\n')[:-1]]
 
+    def hooks_naming(sid):
+        lines = dispatched.read_text(encoding='utf-8').split('\n')[:-1]
+        return sorted({(r['hook'], r['pid']) for r in map(json.loads, lines) if sid in r['fields']})
+
+    def await_closed(sid):
+        wait_until(lambda: query('SELECT end_reason FROM sessions WHERE id=?', (sid,))[0][0] is not None,
+                   timeout=60, interval=.05, what=f'{sid} to close')
+
     def worker_pids(owner_pid):
         return sorted({r['pid'] for r in records() if r['kind'] == 'start' and r['ppid'] == owner_pid
                        and r['argv'][-2:] == ['-m', 'agent.managed_worker']})
@@ -197,7 +228,7 @@ def test_canonical_safe_launch_is_frozen_policy_executed_in_isolated_worker(tmp_
     try:
         with daemon(root, home, env, barrier=False) as (owner, desc):
             # Positive control: the ordinary in-process turn fires every sentinel in the owner.
-            asyncio.run(ordinary_turn(desc))
+            ordinary_sid = asyncio.run(ordinary_turn(desc))
             ordinary = [r for r in peer.requests if r['body']['model'] == 'owner-model']
             assert len(ordinary) == 1, [r['body']['model'] for r in peer.requests]
             assert 'SOUL_SENTINEL' in system_text(ordinary[0]) and 'RULES_SENTINEL' in system_text(ordinary[0])
@@ -205,6 +236,8 @@ def test_canonical_safe_launch_is_frozen_policy_executed_in_isolated_worker(tmp_
             fired = sorted(p.name for p in events.iterdir())
             assert f'plugin-import-{owner.pid}' in fired and f'plugin-hook-{owner.pid}' in fired, fired
             assert f'shell-{owner.pid}' in fired, fired
+            assert {('on_session_open', owner.pid), ('agent:start', owner.pid), ('agent:end', owner.pid)} <= set(hooks_naming(ordinary_sid)), \
+                hooks_naming(ordinary_sid)
             owner_opens = [r['path'] for r in records() if r['kind'] == 'open' and r['pid'] == owner.pid]
             assert any('/plugins/' in p for p in owner_opens) and any(p.endswith('config.yaml') for p in owner_opens)
 
@@ -253,6 +286,13 @@ def test_canonical_safe_launch_is_frozen_policy_executed_in_isolated_worker(tmp_
             config_opens = [r['path'] for r in records() if r['kind'] == 'open' and r['pid'] == config_worker]
             assert any('/plugins/' in p for p in config_opens), 'config-only must still discover plugins'
             assert not [p for p in config_opens if p.endswith(('config.yaml', '.env'))]
+
+            # Positive control first: the config-only session's close runs the owner's finalize hooks.
+            # The safe session closed before it on the same owner, so its own would be recorded by now.
+            await_closed(safe_sid)
+            wait_until(lambda: ('on_session_finalize', owner.pid) in hooks_naming(_config_sid),
+                       timeout=60, interval=.05, what='the ordinary close to finalize')
+            assert hooks_naming(safe_sid) == [] and hooks_naming(second_sid) == []
             print(json.dumps({'owner_pid': owner.pid, 'safe_worker_pid': worker, 'config_only_worker_pid': config_worker,
                               'safe_session': safe_sid, 'skill_in_ordinary_prompt': skill_in_ordinary,
                               'sentinels_fired': fired, 'safe_worker_leaked_opens': leaked,
@@ -261,3 +301,18 @@ def test_canonical_safe_launch_is_frozen_policy_executed_in_isolated_worker(tmp_
         peer.shutdown()
         peer.server_close()
         thread.join(timeout=5)
+
+
+def test_finalize_suppresses_owner_hooks_but_closes_relay(monkeypatch):
+    from hermes_cli import lifecycle
+    from agent import relay_runtime
+    calls = []
+    monkeypatch.setattr(lifecycle, "_observe", lambda name, **kw: calls.append("observer"))
+    monkeypatch.setattr(lifecycle, "_plugin_hooks", lambda name, **kw: calls.append("plugins") or [])
+    monkeypatch.setattr(relay_runtime, "current_profile_key", lambda: "test")
+    monkeypatch.setattr(relay_runtime.SESSION_COORDINATOR, "finalize_conversation", lambda **kw: calls.append("relay"))
+    lifecycle.finalize_session(session_id="test")
+    assert calls == ["observer", "relay", "plugins"]
+    calls.clear()
+    lifecycle.finalize_session(session_id="test", suppress_hooks=True)
+    assert calls == ["relay"]

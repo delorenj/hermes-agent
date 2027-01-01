@@ -747,6 +747,16 @@ tests = [
 ]
 
 [[row]]
+id = "F43"
+title = "Suppress owner lifecycle hooks for safe-mode sessions"
+kind = "behavior"
+status = "retained"
+ticket = "HERMES-30"
+commits = [] # Mapped by Fork-Row trailer.
+paths = ["gateway/session_policy.py", "gateway/session_prompt_hooks.py", "gateway/session_viewer_close.py", "gateway/slash_commands_session.py", "hermes_cli/lifecycle.py"]
+tests = ["tests/gateway/test_viewer_close_lifecycle.py", "tests/gateway/test_session_prompt_hooks.py", "tests/hermes_cli/test_safe_mode.py"]
+
+[[row]]
 id = "O1"
 title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
 kind = "overlay"

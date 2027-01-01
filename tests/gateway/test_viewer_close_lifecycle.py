@@ -551,3 +551,21 @@ async def test_attaching_a_session_restored_on_demand_cancels_its_stored_close(t
     assert restarted.pending_closes == {} and db2.runtime.viewer_close('chat') is not None
     await _call(_viewer(restarted, tmp_path), 'session.resume', session_id='chat')
     assert db2.runtime.viewer_close('chat') is None and calls2 == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["cli_close", "new_session"])
+@pytest.mark.parametrize("child", [None, "chat-child"])
+async def test_safe_close_suppresses_owner_hooks_but_finalizes(tmp_path, monkeypatch, reason, child):
+    """Also when a compression or reset moved the transcript to a child row the policy is not keyed by."""
+    db, authority, calls = await _owner(tmp_path, monkeypatch)
+    viewer, subscription = await _open(db, authority, tmp_path)
+    monkeypatch.setattr("gateway.session_policy.policy_for_source", lambda runner, source: SimpleNamespace(safe_mode=True))
+    if child:
+        from gateway.session_viewer_close import _run_close_lifecycle
+        await _run_close_lifecycle(authority, authority.sessions["chat"], child, "cli", reason)
+    else:
+        await _call(viewer, "session.detach", session_id="chat", subscription_id=subscription, end_reason=reason)
+        assert session_row(db, "chat")["end_reason"] == reason
+    assert [name for name, _ in calls] == ["commit", "finalize"]
+    assert calls[1][1]["suppress_hooks"] is True and calls[1][1]["session_id"] == (child or "chat")

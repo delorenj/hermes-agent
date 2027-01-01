@@ -434,18 +434,21 @@ async def _run_close_lifecycle(authority, live, target, platform, reason):
     memory providers' end-of-session commit (the cached agent is evicted at a boundary, as a
     gateway ``/new`` does) and the finalize hooks under the owning profile's scope."""
     runner = authority.runner
+    from gateway.session_policy import source_safe_mode
+    safe_mode = source_safe_mode(runner, live.source)  # its plugins and hooks never ran: nor do they close it
     evict = getattr(runner, '_evict_cached_agent_at_boundary', None)
     if evict is not None:
         evict(live.route)
     finalize = getattr(runner, '_finalize_session_off_loop', None)
     if finalize is None:
         return
-    messages = await finalize(session_id=target, platform=platform, reason=reason, session_key=live.route)
+    extra = {'suppress_hooks': True} if safe_mode else {}
+    messages = await finalize(session_id=target, platform=platform, reason=reason, session_key=live.route, **extra)
     if messages:
         # No viewer is left to show them (session.detach carries no messages yet).
         logger.info('Session-end plugin message(s) for %s dropped: no viewer', target)
     reset = getattr(runner, '_reset_session_off_loop', None)
-    if reason in _RESET_REASONS and reset is not None:
+    if not safe_mode and reason in _RESET_REASONS and reset is not None:
         # The gateway's own /new arguments. The viewer opens its next session only after this
         # detach, so the new id is not known here.
         await reset(session_key=live.route, session_id=None, reason='new_session', platform=platform,
