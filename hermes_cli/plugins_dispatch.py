@@ -51,6 +51,10 @@ _HOOK_TIMEOUT_BOUNDED_HOOKS: set[str] = {
     # Fires inside the compression commit window (lease held): a hung plugin must not wedge the session.
     "post_compaction",
 }
+# What tells one call of a hook from another: the first of these fields the payload carries. The
+# session comes last, for hooks that have neither a tool call nor a turn (on_session_start): two
+# sessions starting together are two calls, and the second must not be dropped as a duplicate.
+_DEFAULT_HOOK_CALL_IDENTITY_FIELDS = ("tool_call_id", "turn_id", "session_id")
 # Hooks whose calls are told apart by another payload field: one session's commands are one
 # sequence, so a still-running callback skips that session's next command, not another session's.
 _HOOK_CALL_IDENTITY_FIELDS: dict[str, tuple[str, ...]] = {
@@ -222,7 +226,7 @@ def _hook_call_identity(kwargs: dict[str, Any], hook_name: str = "") -> Optional
     payload; nothing new is plumbed. Deliberately not ``api_request_id`` — one API request
     carries many tool calls, which would re-collapse the keys.
     """
-    for field in _HOOK_CALL_IDENTITY_FIELDS.get(hook_name, ("tool_call_id", "turn_id")):
+    for field in _HOOK_CALL_IDENTITY_FIELDS.get(hook_name, _DEFAULT_HOOK_CALL_IDENTITY_FIELDS):
         value = kwargs.get(field)
         if isinstance(value, str) and value:
             return value

@@ -757,6 +757,16 @@ paths = ["gateway/session_policy.py", "gateway/session_prompt_hooks.py", "gatewa
 tests = ["tests/gateway/test_viewer_close_lifecycle.py", "tests/gateway/test_session_prompt_hooks.py", "tests/hermes_cli/test_safe_mode.py"]
 
 [[row]]
+id = "F44"
+title = "Plugin hooks: two sessions starting together each run their on_session_start hook (the session id tells them apart)"
+kind = "behavior"
+status = "retained"
+ticket = "BB-50"
+commits = [] # Mapped by Fork-Row trailer.
+paths = ["hermes_cli/plugins_dispatch.py"]
+tests = ["tests/hermes_cli/test_plugins.py"]
+
+[[row]]
 id = "O1"
 title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
 kind = "overlay"

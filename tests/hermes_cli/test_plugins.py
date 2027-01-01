@@ -1426,6 +1426,47 @@ class TestForceReloadSymmetry:
         hold.set()
         first.join(5.0)
 
+    @pytest.mark.parametrize("second_session, expected_starts", [("s2", 2), ("s1", 1)])
+    def test_sessions_starting_together_each_run_their_start_hook(
+        self, monkeypatch, second_session, expected_starts
+    ):
+        """on_session_start carries no tool call and no turn: its session tells two starts apart, so
+        a second session that starts while the first one's callback runs still gets its own."""
+        monkeypatch.setattr(
+            "hermes_cli.plugins._resolve_hook_callback_timeout", lambda: 5.0
+        )
+
+        hold = threading.Event()
+        first_started = threading.Event()
+        second_started = threading.Event()
+        starts = []
+
+        def recorder(session_id, **_kwargs):
+            starts.append(session_id)
+            (second_started if len(starts) > 1 else first_started).set()
+            hold.wait(timeout=10.0)
+
+        mgr = PluginManager()
+        mgr._hooks["on_session_start"] = [recorder]
+
+        def fire(session_id):
+            mgr.invoke_hook("on_session_start", session_id=session_id, model="m", platform="subagent")
+
+        first = threading.Thread(target=fire, args=("s1",), daemon=True)
+        first.start()
+        assert first_started.wait(5.0)  # the first session's callback now holds its gate
+        second = threading.Thread(target=fire, args=(second_session,), daemon=True)
+        second.start()
+        if expected_starts == 2:
+            assert second_started.wait(5.0)
+        else:
+            second.join(5.0)  # the same session again is a duplicate: skipped at once
+        hold.set()
+        first.join(5.0)
+        second.join(5.0)
+
+        assert len(starts) == expected_starts
+
     def test_hung_worker_caps_new_call_identities_after_suppression(self, monkeypatch, caplog):
         """Workers abandoned on timeout still occupy their callback: once the suppression window
         has passed, later calls with fresh ids may start a replacement, but only up to
