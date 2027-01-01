@@ -600,6 +600,34 @@ When **no provider has ever been selected**, Hermes auto-detects from what's ava
 - **Mistral key/SDK not set** → Skipped in auto-detect; falls through to next available provider
 - **Nothing available** → Voice messages pass through with an accurate note to the user
 
+### Getting the original recording
+
+A skill that needs the sound itself (cloning a voice, checking a take) can ask for one voice note
+before it is transcribed. Speech-to-text stays on for everything else.
+
+```bash
+hermes recording next               # the next voice note here arrives as the original file
+hermes recording next --minutes 30  # wait longer than the usual 10 minutes (at most 60)
+hermes recording status
+hermes recording cancel
+```
+
+Run it from the terminal tool during a messaging turn, then ask for the recording and end the turn:
+
+- **Whose:** the person who sent this turn, in this chat. Other people, other chats and other agents
+  are untouched, and the command takes no chat or person as an argument. Outside a messaging chat it
+  exits 2.
+- **How many:** one. The first voice note uses the request up; the one after it is transcribed. Asking
+  again starts a new request, and a request nobody answers lapses by itself.
+- **What arrives:** a turn that starts with the usual audio-attachment note, which names the saved file,
+  and says the recording was asked for and not transcribed. The bytes are the ones the platform
+  delivered (Telegram sends voice notes as OGG/Opus). Copy the file if you need to keep it: the
+  attachment cache is cleared after a day.
+- **Not a voice note:** a typed message leaves the request standing. An audio *file* is never
+  transcribed, with or without a request.
+- **Groups that need a mention:** the recording still has to reach the agent, so ask the person to send
+  it as a reply to the agent's message.
+
 ### STT custom command providers
 
 If the STT engine you want isn't natively supported (Doubao ASR, NVIDIA Parakeet, a whisper.cpp build, an open-source SenseVoice CLI, anything else that exposes a shell command), wire it in as a **command-type provider** without writing any Python. Hermes runs your shell command against the audio file and reads back the transcript.

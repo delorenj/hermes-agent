@@ -767,6 +767,16 @@ paths = ["hermes_cli/plugins_dispatch.py"]
 tests = ["tests/hermes_cli/test_plugins.py"]
 
 [[row]]
+id = "F45"
+title = "A skill can ask for the next voice note in its chat as the original file, before speech-to-text (hermes recording next)"
+kind = "behavior"
+status = "retained"
+ticket = "FLUME-98"
+commits = [] # Mapped by Fork-Row trailer.
+paths = ["gateway/next_recording.py", "gateway/platforms/base.py", "gateway/platforms/helpers.py", "gateway/run_inbound.py", "hermes_cli/main.py", "hermes_cli/subcommands/recording.py"]
+tests = ["tests/gateway/test_next_recording.py"]
+
+[[row]]
 id = "O1"
 title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
 kind = "overlay"

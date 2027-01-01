@@ -1835,7 +1835,11 @@ class GatewayInboundMixin(
         if typed := getattr(event, "_telegram_replied_voice_typed_text", None):  # adapter-private
             return typed
         if not self._pending_event_audio_paths(event):
-            return (event.text or "").strip()
+            from gateway.next_recording import NOTE
+            text = (event.text or "").strip()
+            if text.startswith(NOTE):  # the recording the question asked for: the answer is the file
+                return self._prepend_inbound_media_file_notes(text, list(event.media_urls), []).strip()
+            return text
         _, successful_transcripts = await self._transcribe_pending_audio_event_once(event, "")
         return "\n\n".join(t.strip() for t in successful_transcripts if t.strip())
 

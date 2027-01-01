@@ -685,8 +685,11 @@ async def spoken_mention_clips(paths: list[str], patterns, *, adapter: Any = Non
     disables it. On a match, the clips to attach; the turn reuses their transcripts, one STT call
     per clip. Otherwise ``[]``, and the clips fetched only for this check are deleted (never those
     in *keep*, which another owner still references)."""
+    from gateway.next_recording import pending_for_source
     from gateway.run_inbound_transcription import (remember_gate_transcript, stt_enabled_for_turn,
                                                    transcribe_one_clip)
+    if pending_for_source(adapter, source):
+        return list(paths)  # the recording this chat asked for: wanted, and never transcribed
     results: dict = {}
     try:
         async with _gate_stt_scope(adapter, source):
