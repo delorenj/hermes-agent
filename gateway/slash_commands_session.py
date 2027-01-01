@@ -251,9 +251,9 @@ class GatewaySessionCommandsMixin:
                                         new_sid) -> None:
         """Session-boundary hooks: plugin finalize (off-loop + bounded — trace exports can block
         arbitrarily), then session:end and session:reset. A safe-mode session fires none of them."""
-        from gateway.session_policy import source_safe_mode
+        from gateway.session_policy import owner_hooks_suppressed
         platform_value = source.platform.value if source.platform else ""
-        if source_safe_mode(self, source):
+        if owner_hooks_suppressed(self, source):
             await self._finalize_session_off_loop(
                 session_id=old_sid, platform=platform_value, reason="new_session", session_key=session_key,
                 suppress_hooks=True)
@@ -279,8 +279,8 @@ class GatewaySessionCommandsMixin:
     async def _fire_plugin_session_reset(self, source: SessionSource, session_key: str, old_sid, new_sid) -> None:
         """Plugin ``on_session_reset`` for the session /new opened: off-loop, bounded, and under the
         profile owning ``session_key`` (#151672), as the viewer-close /new path does."""
-        from gateway.session_policy import source_safe_mode
-        if source_safe_mode(self, source):
+        from gateway.session_policy import owner_hooks_suppressed
+        if owner_hooks_suppressed(self, source):
             return
         await self._reset_session_off_loop(
             session_key=session_key, session_id=new_sid, reason="new_session",

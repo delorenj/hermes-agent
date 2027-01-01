@@ -1299,17 +1299,19 @@ def policy_for_source(runner, source):
     return None
 
 
-def source_safe_mode(runner, source) -> bool:
-    """Whether *source*'s frozen launch policy is safe mode, asked before the owner fires its own hooks.
+def owner_hooks_suppressed(runner, source) -> bool:
+    """Whether the owner must fire none of its own hooks for *source*: its frozen launch policy is safe
+    mode, or the policy cannot be read. An unreadable one runs no turn either, and firing for it could
+    leak a safe session; an ordinary one only misses its close hooks, which the warning records.
 
     Takes the live source, never a transcript id: a compression or reset moves the transcript to a
     child row, and an id lookup would then miss the policy and fire the hooks."""
     try:
         policy = policy_for_source(runner, source)
     except AuthorityRefusal:
-        # An unrecovered receipt is no evidence of a safe launch: keep the ordinary lifecycle, visibly.
-        logging.getLogger(__name__).warning('Cannot resolve the session policy before its hooks', exc_info=True)
-        return False
+        logging.getLogger(__name__).warning(
+            'Cannot resolve the session policy: its owner hooks are skipped', exc_info=True)
+        return True
     return bool(policy and policy.safe_mode)
 
 

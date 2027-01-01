@@ -434,8 +434,8 @@ async def _run_close_lifecycle(authority, live, target, platform, reason):
     memory providers' end-of-session commit (the cached agent is evicted at a boundary, as a
     gateway ``/new`` does) and the finalize hooks under the owning profile's scope."""
     runner = authority.runner
-    from gateway.session_policy import source_safe_mode
-    safe_mode = source_safe_mode(runner, live.source)  # its plugins and hooks never ran: nor do they close it
+    from gateway.session_policy import owner_hooks_suppressed
+    safe_mode = owner_hooks_suppressed(runner, live.source)  # its plugins and hooks never ran: nor do they close it
     evict = getattr(runner, '_evict_cached_agent_at_boundary', None)
     if evict is not None:
         evict(live.route)

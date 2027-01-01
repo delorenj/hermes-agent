@@ -11,6 +11,7 @@ from types import MethodType, SimpleNamespace
 
 import pytest
 
+from persistence.core.errors import AuthorityRefusal
 from tests.waiting import async_wait_until
 from tests.fixtures.storage_read import session_row
 from tests.fixtures.storage_seed import seed_messages, seed_session
@@ -556,11 +557,18 @@ async def test_attaching_a_session_restored_on_demand_cancels_its_stored_close(t
 @pytest.mark.asyncio
 @pytest.mark.parametrize("reason", ["cli_close", "new_session"])
 @pytest.mark.parametrize("child", [None, "chat-child"])
-async def test_safe_close_suppresses_owner_hooks_but_finalizes(tmp_path, monkeypatch, reason, child):
-    """Also when a compression or reset moved the transcript to a child row the policy is not keyed by."""
+@pytest.mark.parametrize("readable", [True, False])
+async def test_safe_close_suppresses_owner_hooks_but_finalizes(tmp_path, monkeypatch, reason, child, readable):
+    """Also when a compression or reset moved the transcript to a child row the policy is not keyed by,
+    and when the policy cannot be read, since that session may have been a safe one."""
     db, authority, calls = await _owner(tmp_path, monkeypatch)
     viewer, subscription = await _open(db, authority, tmp_path)
-    monkeypatch.setattr("gateway.session_policy.policy_for_source", lambda runner, source: SimpleNamespace(safe_mode=True))
+    def policy(runner, source):
+        if not readable:
+            raise AuthorityRefusal("storage_unavailable", field="policy")
+        return SimpleNamespace(safe_mode=True)
+
+    monkeypatch.setattr("gateway.session_policy.policy_for_source", policy)
     if child:
         from gateway.session_viewer_close import _run_close_lifecycle
         await _run_close_lifecycle(authority, authority.sessions["chat"], child, "cli", reason)
