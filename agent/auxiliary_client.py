@@ -2580,8 +2580,9 @@ def _relay_sync_completion(
     api_mode: str | None = None, create: Callable[[dict[str, Any]], Any] | None = None,
 ) -> Any:
     from agent.auxiliary_wire import prepare_chat_messages, relay_chat_metadata
+    from agent.portal_tags import with_gateway_session_headers
 
-    kwargs = prepare_chat_messages(client, kwargs)
+    kwargs = with_gateway_session_headers(client, prepare_chat_messages(client, kwargs))
     # The progress hook is installed per TASK, so every attempt (retries, recovery rungs, fallbacks)
     # must stream through _create_with_progress or the compression watchdog sees silence (#98466).
     # Recovery rungs / credential retries keep the task's ``no_progress_timeout`` window; the
@@ -2623,8 +2624,9 @@ async def _relay_async_completion(
     api_mode: str | None = None, create: Callable[[dict[str, Any]], Any] | None = None,
 ) -> Any:
     from agent.auxiliary_wire import prepare_chat_messages, relay_chat_metadata
+    from agent.portal_tags import with_gateway_session_headers
 
-    kwargs = prepare_chat_messages(client, kwargs)
+    kwargs = with_gateway_session_headers(client, prepare_chat_messages(client, kwargs))
     # Async twin of the seam default above (#98466).
     judged: list[_ClassifiedAttempt] = []
     callback = _provider_callback_async(
@@ -2656,8 +2658,9 @@ def _relay_sync_stream(
     client: Any, kwargs: dict[str, Any], *, provider: str | None = None, api_mode: str | None = None
 ) -> Any:
     from agent.auxiliary_wire import prepare_chat_messages, relay_chat_metadata
+    from agent.portal_tags import with_gateway_session_headers
 
-    kwargs = prepare_chat_messages(client, kwargs)
+    kwargs = with_gateway_session_headers(client, prepare_chat_messages(client, kwargs))
     # The bypass runs inside the provider callback, AFTER Relay has seen (and possibly
     # rewritten) the real conversation; applying it to `kwargs` would hand Relay an empty one.
     create = lambda request: client.chat.completions.create(**bypass_chat_sdk_request_transform(request, client))
@@ -3185,12 +3188,11 @@ def _configured_main_provider() -> str:
     return ""
 
 
-def _named_provider_entry(slug: str) -> Optional[Dict[str, Any]]:
+def _named_provider_entry(slug: str) -> Optional[dict[str, Any]]:
     """Compat-view entry for a named custom provider (``providers.<slug>`` or ``custom_providers``
     ``name`` / ``custom:<name>``), or None."""
     name = (slug or "").strip().lower()
-    if name.startswith("custom:"):
-        name = name[len("custom:"):]
+    name = name.removeprefix("custom:")
     if not name or name in {"auto", "custom", "main"}:
         return None
     try:

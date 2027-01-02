@@ -255,14 +255,15 @@ class CompressionFacadeMixin:
         reset_context_compression_timeout_outcome(self)
         from agent.portal_tags import (
             get_affinity_scope, get_conversation_context, reset_affinity_scope, reset_conversation_context,
-            set_affinity_scope, set_conversation_context,
+            reset_session_identity, set_affinity_scope, set_conversation_context, set_session_identity,
         )
         from agent.prompt_cache_scope import declared_conversation_scope_safe
         # Out-of-turn compaction (/compact, gateway /compress, partial head compression) runs outside
         # run_conversation's ambient scope; publish the root as a fallback so the summarizer's call carries
         # the conversation tag. No-op for in-turn callers. Same for the ROUTING scope when declared.
-        token = None
+        token = identity_token = None
         if get_conversation_context() is None:
+            identity_token = set_session_identity(str(getattr(self, "session_id", None) or ""), "")
             root = self._conversation_root_id()
             if root:
                 token = set_conversation_context(root)
@@ -338,6 +339,8 @@ class CompressionFacadeMixin:
                 else:
                     vars(self).pop("_active_compression_commit_fence", None)
             # Restore whatever the caller had, so a compaction never leaks its tag into the surrounding scope.
+            if identity_token is not None:
+                reset_session_identity(identity_token)
             if token is not None:
                 reset_conversation_context(token)
             if affinity_token is not None:

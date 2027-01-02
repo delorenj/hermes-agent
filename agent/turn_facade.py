@@ -71,8 +71,8 @@ class TurnFacadeMixin:
         from agent.conversation_loop import run_conversation
         from agent.message_metadata import data_use_requirement
         from agent.portal_tags import (
-            reset_affinity_scope, reset_conversation_context, set_affinity_scope,
-            set_conversation_context,
+            reset_affinity_scope, reset_conversation_context, reset_session_identity, set_affinity_scope,
+            set_conversation_context, set_session_identity,
         )
         from agent.prompt_cache_scope import declared_conversation_scope_safe
         from agent.relay_cwd import resolve_relay_scope_cwds
@@ -100,7 +100,7 @@ class TurnFacadeMixin:
         relay_lease = relay_turn = lease = None
         # Scope tokens start None: early returns leave the try before the set_*() calls and
         # the finally resets each one unconditionally.
-        token = affinity_token = acct_token = None
+        token = affinity_token = acct_token = identity_token = None
         task_started = task_finished = False
         relay_outcome = "failed"
 
@@ -157,6 +157,7 @@ class TurnFacadeMixin:
             # Ambient Nous Portal tagging: every LLM call in this turn (loop, compression,
             # vision, MoA, review forks) inherits `conversation=<root>`; host-declared
             # affinity scope falls back to it; accounting handles route aux usage to the session.
+            identity_token = set_session_identity(session_id, relay_parent_session_id)
             token = set_conversation_context(self._conversation_root_id())
             affinity_token = set_affinity_scope(declared_conversation_scope_safe(self))
             # Publish the session accounting handles the same way so auxiliary calls record their token
@@ -240,6 +241,8 @@ class TurnFacadeMixin:
                         self._relay_pending_turn_id = None
                     if acct_token is not None:
                         reset_accounting_context(acct_token)
+                    if identity_token is not None:
+                        reset_session_identity(identity_token)
                     if token is not None:
                         reset_conversation_context(token)
                     if affinity_token is not None:

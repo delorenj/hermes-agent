@@ -158,6 +158,9 @@ def build_request_payload(
     # retry must bypass the cache.
     if agent._empty_content_retries > 0 and agent._is_openrouter_url():
         _set_extra_header(api_kwargs, "X-OpenRouter-Cache", "false")
+    from agent.portal_tags import gateway_session_headers
+    for key, value in gateway_session_headers(agent.base_url).items():
+        _set_extra_header(api_kwargs, key, value)
     _apply_user_turn_request_headers(agent, api_kwargs)
     try:
         from hermes_cli.middleware import apply_llm_request_middleware

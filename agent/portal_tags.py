@@ -28,6 +28,46 @@ _conversation_id: ContextVar[Optional[str]] = ContextVar("nous_portal_conversati
 # trees keep sharing their parent's sticky key.
 _affinity_scope: ContextVar[Optional[str]] = ContextVar("hermes_affinity_scope", default=None)
 
+# Physical session identity, distinct from the lineage root used for affinity.
+_session_identity: ContextVar[tuple[str, str]] = ContextVar(
+    "hermes_session_identity", default=("", "")
+)
+
+
+def set_session_identity(session_id: str, parent_session_id: str):
+    return _session_identity.set((session_id, parent_session_id))
+
+
+def reset_session_identity(token) -> None:
+    _reset_var(_session_identity, token)
+
+
+def gateway_session_headers(base_url: str) -> dict[str, str]:
+    """Which session a request is for, so its tokens can be counted on it. Sent only to the
+    AutomaticAI gateway, in headers that gateway reads for its ledger and never for routing."""
+    from urllib.parse import urlsplit
+
+    url = urlsplit(str(base_url or ""))
+    if (url.scheme.lower() != "https" or url.netloc.lower() not in {
+        "api.automaticai.io", "api.automaticai.io:443",
+        "api-direct.automaticai.io", "api-direct.automaticai.io:443",
+    }):
+        return {}
+    session, parent = _session_identity.get()
+    headers = {}
+    if session:
+        headers["X-Hermes-Session-Id"] = session
+    if parent:
+        headers["X-Hermes-Parent-Session-Id"] = parent
+    return headers
+
+
+def with_gateway_session_headers(client, kwargs: dict) -> dict:
+    headers = gateway_session_headers(str(getattr(client, "base_url", "") or ""))
+    if not headers:
+        return kwargs
+    return {**kwargs, "extra_headers": {**(kwargs.get("extra_headers") or {}), **headers}}
+
 
 def _reset_var(var: ContextVar, token) -> None:
     """Reset ``var``; a token from another Context (reset on a different thread)
