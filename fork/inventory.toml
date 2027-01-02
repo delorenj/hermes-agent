@@ -787,6 +787,16 @@ paths = ["plugins/platforms/telegram/standalone.py", "plugins/platforms/telegram
 tests = ["tests/tools/test_telegram_send_media_receipts.py"]
 
 [[row]]
+id = "F47"
+title = "Global instruction files with fresh-edition fallback"
+kind = "behavior"
+status = "retained"
+ticket = "FLUME-136"
+commits = [] # Mapped by Fork-Row trailer.
+paths = ["agent/global_instructions.py", "agent/agent_init.py", "agent/system_prompt.py", "agent/subagents/progress.py", "hermes_cli/config_defaults.py", "tests/agent/test_global_instructions.py"]
+tests = ["tests/agent/test_global_instructions.py"]
+
+[[row]]
 id = "O1"
 title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
 kind = "overlay"

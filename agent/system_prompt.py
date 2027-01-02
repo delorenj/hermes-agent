@@ -761,7 +761,9 @@ def _context_files_part(agent: Any, ctx_len: Optional[int], soul_loaded: bool) -
         return []
     launch_artifact = getattr(agent, "_context_cwd_is_launch_artifact", False)
     cwd = resolve_context_cwd(include_session_override=not launch_artifact)
-    return [_pb.build_context_files_prompt(
+    from agent.global_instructions import build_global_instructions
+    return [build_global_instructions(getattr(agent, "_global_instruction_files", []), ctx_len),
+            _pb.build_context_files_prompt(
         cwd=cwd, skip_soul=soul_loaded, context_length=ctx_len,
         allow_install_tree_fallback=agent.platform in ("cli", "tui"), home_override=_agent_home(agent))]
 

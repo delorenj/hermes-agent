@@ -157,6 +157,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # "auto" = gpt/codex/grok/deepseek/kimi/qwen/glm/minimax/mimo/mistral; true/false = force;
         # or a list of model-name substrings.
         "execution_guidance": "auto",
+        "global_instruction_files": [],  # paths or ordered lists of fallback paths
         # When the model narrates an action ("I'll go check the logs...") but emits no tool call,
         # inject a "continue now, execute the tools" nudge and loop (max 2 nudges/turn). Corrective
         # sibling of tool_use_enforcement. "auto" = codex_responses api_mode only; true = all

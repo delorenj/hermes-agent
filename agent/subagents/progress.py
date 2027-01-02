@@ -196,6 +196,13 @@ def _build_child_system_prompt(
         # workspace_path comes only from explicit sources (_resolve_workspace_hint, never bare getcwd), so the
         # install-tree-fallback leak doesn't apply. Best-effort.
         _ctx_files = ""
+        with _quiet("subagent: global instructions load failed", exc_info=True):
+            from agent import prompt_builder as _pb
+            from agent.global_instructions import build_global_instructions
+            config = _pb._config_readonly("agent.global_instruction_files")
+            global_context = build_global_instructions((config.get("agent") or {}).get("global_instruction_files", []))
+            if global_context:
+                parts.append(global_context)
         with _quiet("subagent: workspace context-files load failed", exc_info=True):
             # See #64590.
             from agent.prompt_builder import build_context_files_prompt
