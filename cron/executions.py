@@ -106,6 +106,8 @@ def _initialize_schema(conn: sqlite3.Connection) -> None:
     add_column_if_missing(conn, "executions", "delivery_outcome", "delivery_outcome TEXT")
     add_column_if_missing(conn, "executions", "scheduled_instant", "scheduled_instant TEXT")
     add_column_if_missing(conn, "executions", "progress_at", "progress_at TEXT")
+    add_column_if_missing(
+        conn, "executions", "candybar_invocation_id", "candybar_invocation_id TEXT")
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_executions_occurrence "
         "ON executions(job_id, scheduled_instant) WHERE status='completed'"
@@ -255,7 +257,10 @@ def _prune_unlocked(conn: sqlite3.Connection) -> None:
 def create_execution(
     job_id: str, *, source: str, scheduled_instant: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Persist a claimed attempt before executor/provider dispatch."""
+    """Persist a claimed attempt before executor/provider dispatch.
+
+    The attempt remembers the Candybar invocation that started this process (``hermes cron run`` under
+    an external clock): the run itself happens in the gateway, which never sees that environment."""
     from cron.occurrences import scheduled_instant as canonical_instant
 
     now = _hermes_now().isoformat()
@@ -265,10 +270,11 @@ def create_execution(
         conn.execute(
             """INSERT INTO executions
                (id, job_id, source, process_id, pid, process_started_at,
-                status, claimed_at, scheduled_instant)
-               VALUES (?, ?, ?, ?, ?, ?, 'claimed', ?, ?)""",
+                status, claimed_at, scheduled_instant, candybar_invocation_id)
+               VALUES (?, ?, ?, ?, ?, ?, 'claimed', ?, ?, ?)""",
             (execution_id, str(job_id), str(source), _PROCESS_ID, pid,
-             _process_start_time(pid), now, canonical_instant(scheduled_instant)),
+             _process_start_time(pid), now, canonical_instant(scheduled_instant),
+             os.environ.get("CANDYBAR_INVOCATION_ID") or None),
         )
         record = _fetch(conn, execution_id)
     assert record is not None

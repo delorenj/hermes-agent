@@ -948,10 +948,15 @@ def _restore_or_build_system_prompt(agent, system_message, conversation_history)
     # Persistence-disabled forks share their parent's session ID and are not real sessions.
     if not getattr(agent, "_persist_disabled", False):
         try:
+            from cron.execution_identity import current_cron_execution
             from hermes_cli.lifecycle import invoke_hook as _invoke_hook
+            # A scheduled session says which Candybar fire started it, so its cost is found from there.
+            fire = current_cron_execution()
+            started_by = ({"candybar_invocation_id": fire.candybar_invocation_id}
+                          if fire is not None and fire.candybar_invocation_id else {})
             _invoke_hook(
                 "on_session_start", session_id=agent.session_id, model=agent.model,
-                platform=getattr(agent, "platform", None) or "",
+                platform=getattr(agent, "platform", None) or "", **started_by,
             )
         except Exception as exc:
             logger.warning("on_session_start hook failed: %s", exc)

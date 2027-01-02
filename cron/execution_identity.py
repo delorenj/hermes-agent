@@ -23,6 +23,7 @@ class CronExecution:
     scheduled_instant: Optional[str]  # the occurrence fired; None for an off-schedule run
     started_at: Optional[str]
     profile: str
+    candybar_invocation_id: Optional[str] = None  # the external clock's fire that ran this, if one did
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,7 @@ def enter_cron_execution(job: Mapping[str, Any], execution_id: str, record: Mapp
         scheduled_instant=record.get("scheduled_instant"),
         started_at=record.get("started_at"),
         profile=current_profile_name("default") or "default",
+        candybar_invocation_id=record.get("candybar_invocation_id"),
     )
     return _CURRENT.set(_BoundCronExecution(execution, _snapshot_delivery_job(job)))
 

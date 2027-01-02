@@ -21,11 +21,18 @@ def _record(**kwargs):
     out.write_text(json.dumps({"tool": kwargs.get("tool_name"),
                                "identity": dataclasses.asdict(ident) if ident else None}))
 
+def _started(**kwargs):
+    out = Path(os.environ["HERMES_HOME"]) / "started.json"
+    out.write_text(json.dumps(kwargs, default=str))
+
 def register(ctx):
     global CTX
     CTX = ctx
     ctx.register_hook("pre_tool_call", _record)
+    ctx.register_hook("on_session_start", _started)
 '''
+
+_INVOCATION = "0b6f2f0e-5c0e-4b7c-9d53-0c6f7f0f5a11"
 
 _TICK = '''
 import json, sys
@@ -63,7 +70,7 @@ def test_tool_hook_in_a_ticked_job_sees_its_execution_and_none_outside(tmp_path)
             "enabled": True, "state": "scheduled", "deliver": "local",
             "repeat": {"times": None, "completed": 0}}]}))
         env = hermes_child_env(lambda k: not k.startswith(("HERMES_", "_HERMES_")) and not k.endswith(("_API_KEY", "_TOKEN")))
-        env.update(HERMES_HOME=str(home), PYTHONPATH=str(Path(__file__).resolve().parents[2]))
+        env.update(HERMES_HOME=str(home), CANDYBAR_INVOCATION_ID=_INVOCATION, PYTHONPATH=str(Path(__file__).resolve().parents[2]))
         result = subprocess.run([sys.executable, "-c", _TICK], env=env, stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, timeout=180, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -76,7 +83,13 @@ def test_tool_hook_in_a_ticked_job_sees_its_execution_and_none_outside(tmp_path)
     assert ident is not None, "pre_tool_call fired inside a cron run saw no cron identity"
     assert ident.keys() == {
         "job_id", "job_name", "execution_id", "source", "scheduled_instant", "started_at", "profile",
+        "candybar_invocation_id",
     }
+    # The session start names the Candybar fire, which only the firing process had in its environment.
+    assert ident["candybar_invocation_id"] == execution["candybar_invocation_id"] == _INVOCATION
+    started = json.loads((home / "started.json").read_text())
+    assert started["candybar_invocation_id"] == _INVOCATION
+    assert started["platform"] == "cron"
     assert ident["job_id"] == "probe"
     assert ident["job_name"] == "identity probe"
     assert ident["execution_id"] == execution["id"]
