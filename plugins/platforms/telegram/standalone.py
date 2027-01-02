@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 from agent.redact import redact_sensitive_text
 from plugins.platforms.telegram.rich_code_regions import strip_code
+from plugins.platforms.telegram.telegram_media_receipts import album_receipts, sent_receipt, unsent_receipt
 from plugins.platforms.telegram.telegram_send_errors import SAME_REQUEST_ATTEMPTS, is_entity_parse_error
 from pm import install_hint
 
@@ -372,13 +373,14 @@ def _telegram_mdv2(text, *, max_units=None):
     return None if max_units is not None and utf16_len(formatted) > max_units else formatted
 
 
-def _record_media_failure(error, media_path, warnings, last_msg):
+def _record_media_failure(error, media_path, warnings, receipts, last_msg):
     """Warn about a failed upload; one that may have landed counts as sent (never a resend)."""
     from plugins.platforms.telegram.telegram_media_retry import request_may_have_delivered
     maybe = request_may_have_delivered(error)
     warnings.append(_sanitize_error_text(
         f"Failed to send media {media_path}: {error}" + (" (Telegram may still deliver it; do not resend)" if maybe else "")))
     logger.error(warnings[-1])
+    receipts.append(unsent_receipt(media_path, maybe=maybe))
     if maybe:  # delivery unknown, never a hard failure a caller would answer with a resend
         return last_msg or SimpleNamespace(message_id=None)
     return last_msg
@@ -428,7 +430,7 @@ async def _send_telegram(token, chat_id, message, media_files=None, thread_id=No
                          **notification_kwargs(resolve_notifications_mode(), notify)}
         # disable_web_page_preview is only valid for send_message, not media sends.
         text_kwargs = {**thread_kwargs, **({"disable_web_page_preview": True} if disable_link_previews else {})}
-        warnings, _tg_caption = [], None
+        warnings, receipts, _tg_caption = [], [], None
         if message and not media_files:
             rich = await send_rich_standalone(bot, {**(extra or {}), "disable_link_previews": disable_link_previews},
                                               chat_id, message, thread_id=thread_id, notify=notify)
@@ -456,6 +458,7 @@ async def _send_telegram(token, chat_id, message, media_files=None, thread_id=No
         if album := _telegram_album_paths(media_files, force_document, _tg_caption):
             result = await send_album_standalone(bot, extra or {}, chat_id, album, thread_id=thread_id, notify=notify)
             detail = result.raw_response or {}
+            receipts += album_receipts(album, result)
             warnings += [_sanitize_error_text(f"Failed to send Telegram photo {path}: {err}")
                          for path, err in detail.get("failed", ())]
             if detail.get("ambiguous"):
@@ -470,6 +473,7 @@ async def _send_telegram(token, chat_id, message, media_files=None, thread_id=No
             if not os.path.exists(media_path):
                 warnings.append(f"Media file not found, skipping: {media_path}")
                 logger.warning(warnings[-1])
+                receipts.append(unsent_receipt(media_path))
                 # Caption mode suppressed the text send; the file is gone, so deliver the words alone.
                 if _tg_caption is not None and last_msg is None:
                     try:
@@ -485,12 +489,15 @@ async def _send_telegram(token, chat_id, message, media_files=None, thread_id=No
                     bot, int_chat_id, media_path, is_voice, caption=_tg_caption, parse_mode=send_parse_mode,
                     has_html=_has_html, thread_kwargs=thread_kwargs, force_document=force_document)
             except Exception as e:
-                last_msg = _record_media_failure(e, media_path, warnings, last_msg)
+                last_msg = _record_media_failure(e, media_path, warnings, receipts, last_msg)
+            else:
+                receipts.append(sent_receipt(media_path, last_msg))
+        per_file = {"media_receipts": receipts} if receipts else {}
         if last_msg is None:
-            return {"error": _NO_DELIVERABLE, **({"warnings": warnings} if warnings else {})}
+            return {"error": _NO_DELIVERABLE, **per_file, **({"warnings": warnings} if warnings else {})}
         return _success(chat_id, warnings, **({"message_id": str(last_msg.message_id)}
                                               if last_msg.message_id is not None else {}),
-                        **outcome.split_fields())
+                        **per_file, **outcome.split_fields())
     except ImportError:
         return {"error": "python-telegram-bot not installed. Run: "
                 f"{install_hint('telegram')}", "retryable": True}

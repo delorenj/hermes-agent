@@ -557,6 +557,8 @@ brew install ffmpeg
 
 Without ffmpeg, Edge TTS audio is sent as a regular audio file (still playable, but uses the rectangular player instead of a voice bubble).
 
+A script or skill that has to know whether a voice bubble really arrived can read it from [`hermes send --json`](../../guides/pipe-script-output.md#what-telegram-did-with-each-file).
+
 MP3 and M4A files go out as Telegram audio tracks. Their captions get the same markdown formatting as voice notes. With ffmpeg installed, the file's own artist and title tags and its embedded cover art also fill in the performer, track name and album art in Telegram's music player.
 
 Configure the TTS provider in your `config.yaml` under the `tts.provider` key.

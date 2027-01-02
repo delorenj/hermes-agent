@@ -179,6 +179,30 @@ msg_id=$(hermes send --to discord:#ops --json "build started" \
   | jq -r .message_id)
 ```
 
+### What Telegram Did With Each File
+
+A Telegram send can succeed and still not do what you asked. A recipient who refuses voice messages
+gets an audio file instead, a topic that no longer exists is skipped, and an upload whose answer got
+lost may or may not be in the chat. With `--json`, a Telegram send with `MEDIA:` files also returns
+`media_receipts`, one record per file that was tried:
+
+```bash
+hermes send --json --to telegram:123456789:42 "[[audio_as_voice]] MEDIA:/tmp/line.ogg" \
+  | jq -e '.media_receipts[0] | .status == "sent" and .kind == "voice"'
+```
+
+| Field | Meaning |
+|-------|---------|
+| `file` | The file this record is about. |
+| `status` | `sent`: Telegram confirmed it. `unknown`: no answer came back, so it may be in the chat; do not send it again blindly. `failed`: it is not there, and `warnings` says why. |
+| `kind` | What Telegram posted: `voice`, `audio`, `photo`, `video`, `animation`, `document` and so on. |
+| `message_id`, `chat_id`, `thread_id`, `bot_id` | The message, chat, topic and bot as Telegram named them. |
+
+`kind` and the ids appear only on a `sent` record, and only when Telegram's answer names them: no
+`thread_id` means the message is not in a topic. Photos that go out as an album have no ids of their
+own, and if an answer for an album was lost, all of its photos that did not fail are `unknown`. A path
+Hermes refuses to send is listed in `media_dropped` instead and fails the command.
+
 ---
 
 ## Does `hermes send` Need the Gateway Running?

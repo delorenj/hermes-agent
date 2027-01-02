@@ -777,6 +777,16 @@ paths = ["gateway/next_recording.py", "gateway/platforms/base.py", "gateway/plat
 tests = ["tests/gateway/test_next_recording.py"]
 
 [[row]]
+id = "F46"
+title = "Telegram standalone send reports what Telegram confirmed for each file (media_receipts in hermes send --json)"
+kind = "behavior"
+status = "retained"
+ticket = "HERMES-31"
+commits = [] # Mapped by Fork-Row trailer.
+paths = ["plugins/platforms/telegram/standalone.py", "plugins/platforms/telegram/telegram_media_receipts.py"]
+tests = ["tests/tools/test_telegram_send_media_receipts.py"]
+
+[[row]]
 id = "O1"
 title = "Project overlay: hermes-agent is a 33GOD project with its own HERMES board and PM"
 kind = "overlay"
